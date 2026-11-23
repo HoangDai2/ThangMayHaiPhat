@@ -24,6 +24,7 @@ export default function MultiImageUpload({ values = [], onChange, label = 'Thư 
       for (const file of Array.from(files)) {
         const formData = new FormData();
         formData.append('file', file);
+        formData.append('name', file.name);
         
         const response = await api.post('/admin/upload', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },

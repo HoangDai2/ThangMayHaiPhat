@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { X, Search, Loader2, Image as ImageIcon, Upload, Check } from 'lucide-react';
 import api from '../../lib/api';
+import { matchSearch } from '../../lib/searchUtils';
 
 interface ImageUsage {
   type: string;
@@ -15,6 +16,8 @@ interface ImageUsage {
 export interface ImageItem {
   id: string;
   name: string;
+  original_name?: string;
+  file_name?: string;
   url: string;
   size: number;
   lastModified: string;
@@ -74,6 +77,7 @@ export default function ImagePickerModal({
       for (const file of Array.from(e.target.files)) {
         const formData = new FormData();
         formData.append('file', file);
+        formData.append('name', file.name);
         const res = await api.post('/admin/upload', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
@@ -99,11 +103,19 @@ export default function ImagePickerModal({
 
   const filtered = images.filter((img) => {
     const matchCat = selectedCat === 'all' || img.category === selectedCat;
-    const matchSearch =
-      img.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (img.source && img.source.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      img.url.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchCat && matchSearch;
+    if (!matchCat) return false;
+    if (!searchTerm.trim()) return true;
+
+    const searchTargets = [
+      img.name,
+      img.original_name,
+      img.file_name,
+      img.source,
+      img.url,
+      img.category,
+      ...(img.usages?.map((u) => u.label) || []),
+    ];
+    return matchSearch(searchTargets, searchTerm);
   });
 
   const handleConfirm = (url: string) => {
@@ -162,15 +174,23 @@ export default function ImagePickerModal({
             ))}
           </div>
 
-          <div className="relative min-w-[220px]">
+          <div className="relative min-w-[240px] flex-1 sm:max-w-xs">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" />
             <input
               type="text"
-              placeholder="Tìm theo tên hoặc nguồn..."
+              placeholder="Tìm theo tên file, ảnh, dự án..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:bg-white focus:ring-2 focus:ring-[#285c9a] outline-none transition-all"
+              className="w-full pl-8 pr-14 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:bg-white focus:ring-2 focus:ring-[#285c9a] outline-none transition-all"
             />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 hover:text-slate-600 px-1.5 py-0.5 rounded bg-slate-200/60"
+              >
+                Xóa
+              </button>
+            )}
           </div>
         </div>
 
@@ -224,6 +244,11 @@ export default function ImagePickerModal({
                       <p className="text-xs font-semibold text-slate-800 truncate" title={img.name}>
                         {img.name}
                       </p>
+                      {img.file_name && img.file_name !== img.name && (
+                        <p className="text-[10px] text-slate-400 font-mono truncate" title={img.file_name}>
+                          {img.file_name}
+                        </p>
+                      )}
                       <p className="text-[10px] text-slate-500 truncate mt-0.5" title={img.source}>
                         {img.source || 'Hệ thống'}
                       </p>

@@ -1,6 +1,14 @@
 #!/bin/sh
 set -e
 
+# Đảm bảo các thư mục lưu trữ cần thiết tồn tại
+mkdir -p /var/www/backend/storage/app/public/uploads \
+         /var/www/backend/storage/framework/cache/data \
+         /var/www/backend/storage/framework/sessions \
+         /var/www/backend/storage/framework/views \
+         /var/www/backend/storage/logs \
+         /var/www/backend/bootstrap/cache
+
 # Tạo storage link nếu chưa có
 php artisan storage:link || true
 

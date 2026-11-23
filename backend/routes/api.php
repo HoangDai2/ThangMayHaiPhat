@@ -29,10 +29,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/admin/upload', [UploadController::class, 'store'])->middleware('permission:manage-images');
     Route::get('/admin/images', [UploadController::class, 'index'])->middleware('permission:manage-images');
     Route::post('/admin/images/delete', [UploadController::class, 'destroy'])->middleware('permission:manage-images');
+    Route::post('/admin/images/rename', [UploadController::class, 'rename'])->middleware('permission:manage-images');
 
     Route::post('/haiphat/upload', [UploadController::class, 'store'])->middleware('permission:manage-images');
     Route::get('/haiphat/images', [UploadController::class, 'index'])->middleware('permission:manage-images');
     Route::post('/haiphat/images/delete', [UploadController::class, 'destroy'])->middleware('permission:manage-images');
+    Route::post('/haiphat/images/rename', [UploadController::class, 'rename'])->middleware('permission:manage-images');
 
     // Permissions list for Admin
     Route::get('/permissions', [App\Http\Controllers\PermissionController::class, 'index'])->middleware('permission:manage-users');

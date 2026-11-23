@@ -22,6 +22,7 @@ export default function ImageUpload({ value, onChange, label = 'Hình ảnh' }: 
     try {
       const formData = new FormData();
       formData.append('file', file);
+      formData.append('name', file.name);
       
       const response = await api.post('/admin/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },

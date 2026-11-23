@@ -27,6 +27,8 @@ echo "========================================================"
 docker compose exec -T backend php artisan migrate --force
 docker compose exec -T backend php artisan optimize:clear
 docker compose exec -T backend php artisan storage:link || true
+docker compose exec -T backend chown -R www-data:www-data /var/www/backend/storage /var/www/backend/bootstrap/cache || true
+docker compose exec -T backend chmod -R 775 /var/www/backend/storage /var/www/backend/bootstrap/cache || true
 
 echo ""
 echo "========================================================"

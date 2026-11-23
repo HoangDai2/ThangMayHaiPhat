@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Carbon\Carbon;
 use App\Models\Project;
 use App\Models\Product;
@@ -15,37 +16,87 @@ use App\Models\Review;
 
 class UploadController extends Controller
 {
+    private function getMetadataFilePath(): string
+    {
+        return storage_path('app/image_metadata.json');
+    }
+
+    private function loadMetadata(): array
+    {
+        $file = $this->getMetadataFilePath();
+        if (file_exists($file)) {
+            $content = @file_get_contents($file);
+            $json = json_decode($content, true);
+            if (is_array($json)) {
+                return $json;
+            }
+        }
+        return [];
+    }
+
+    private function saveMetadata(array $data): void
+    {
+        try {
+            $file = $this->getMetadataFilePath();
+            $dir = dirname($file);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            @file_put_contents($file, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        } catch (\Throwable $e) {
+            \Log::warning('Lỗi lưu image metadata: ' . $e->getMessage());
+        }
+    }
+
     // List all images across the website (Projects, Products, Services, Articles, Banners, Promotions, Reviews, Uploads)
     public function index(Request $request)
     {
         $imagesMap = [];
+        $metadata = $this->loadMetadata();
 
-        $helper = function ($url, $category, $source, $type, $modelId, $field) use (&$imagesMap) {
+        $helper = function ($url, $category, $source, $type, $modelId, $field) use (&$imagesMap, &$metadata) {
             if (empty($url) || !is_string($url)) return;
             $url = trim($url);
             if ($url === '' || (!filter_var($url, FILTER_VALIDATE_URL) && !str_starts_with($url, '/'))) return;
 
             if (!isset($imagesMap[$url])) {
                 $rawPath = parse_url($url, PHP_URL_PATH) ?: $url;
-                $name = basename($rawPath);
-                if (empty($name) || strlen($name) < 3) {
-                    $name = strtolower($type) . '-' . substr(md5($url), 0, 8) . '.jpg';
+                $basename = basename($rawPath);
+                if (empty($basename) || strlen($basename) < 3) {
+                    $basename = strtolower($type) . '-' . substr(md5($url), 0, 8) . '.jpg';
                 }
+
+                $path = null;
+                if (str_contains($rawPath, '/storage/')) {
+                    $path = substr($rawPath, strpos($rawPath, '/storage/') + strlen('/storage/'));
+                }
+
+                $meta = ($path && isset($metadata[$path])) ? $metadata[$path] : ($metadata[$url] ?? ($metadata[$basename] ?? null));
+                $displayName = !empty($meta['display_name']) ? $meta['display_name'] : (!empty($meta['original_name']) ? $meta['original_name'] : urldecode($basename));
+                $originalName = !empty($meta['original_name']) ? $meta['original_name'] : urldecode($basename);
+
                 $imagesMap[$url] = [
                     'id' => md5($url),
-                    'name' => urldecode($name),
+                    'name' => $displayName,
+                    'original_name' => $originalName,
+                    'file_name' => $basename,
                     'url' => $url,
-                    'size' => 0,
+                    'size' => ($path && Storage::disk('public')->exists($path)) ? Storage::disk('public')->size($path) : 0,
                     'lastModified' => Carbon::now()->toIso8601String(),
                     'source' => $source,
                     'category' => $category,
                     'model_type' => $type,
                     'model_id' => $modelId,
-                    'path' => null,
+                    'path' => $path,
                     'usage_count' => 0,
                     'usages' => [],
                 ];
+            } else {
+                if ($imagesMap[$url]['category'] === 'Tải lên') {
+                    $imagesMap[$url]['category'] = $category;
+                }
             }
+
             $imagesMap[$url]['usages'][] = [
                 'type' => $type,
                 'id' => $modelId,
@@ -65,9 +116,16 @@ class UploadController extends Controller
                     $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
                     if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg', 'avif', 'bmp'])) continue;
                     $url = asset('storage/' . $file);
+                    
+                    $meta = $metadata[$file] ?? ($metadata[$url] ?? ($metadata[basename($file)] ?? null));
+                    $displayName = !empty($meta['display_name']) ? $meta['display_name'] : (!empty($meta['original_name']) ? $meta['original_name'] : basename($file));
+                    $originalName = !empty($meta['original_name']) ? $meta['original_name'] : basename($file);
+
                     $imagesMap[$url] = [
                         'id' => md5($url),
-                        'name' => basename($file),
+                        'name' => $displayName,
+                        'original_name' => $originalName,
+                        'file_name' => basename($file),
                         'url' => $url,
                         'size' => Storage::disk('public')->size($file),
                         'lastModified' => Carbon::createFromTimestamp(Storage::disk('public')->lastModified($file))->toIso8601String(),
@@ -172,6 +230,8 @@ class UploadController extends Controller
                         $imagesMap[$url] = [
                             'id' => md5($url),
                             'name' => $file,
+                            'original_name' => $file,
+                            'file_name' => $file,
                             'url' => $url,
                             'size' => file_exists($fullPath) ? filesize($fullPath) : 0,
                             'lastModified' => file_exists($fullPath) ? Carbon::createFromTimestamp(filemtime($fullPath))->toIso8601String() : Carbon::now()->toIso8601String(),
@@ -211,7 +271,8 @@ class UploadController extends Controller
 
         $request->validate([
             'file' => 'required|file|image|mimes:jpeg,png,jpg,webp,svg,gif,avif,bmp|max:30720', // max 30MB
-            'folder' => 'nullable|string|regex:/^[a-zA-Z0-9_\-]+$/'
+            'folder' => 'nullable|string|regex:/^[a-zA-Z0-9_\-]+$/',
+            'name' => 'nullable|string|max:255',
         ], [
             'file.required' => 'Vui lòng chọn tập tin ảnh.',
             'file.file' => 'Tập tin tải lên không hợp lệ.',
@@ -228,17 +289,112 @@ class UploadController extends Controller
         }
 
         $folder = preg_replace('/[^a-zA-Z0-9_\-]/', '', $request->input('folder', 'uploads')) ?: 'uploads';
-        $path = $uploadedFile->store($folder, 'public');
+
+        // Tên tệp gốc được người dùng chọn
+        $clientOriginalName = $request->input('name') ?: $uploadedFile->getClientOriginalName();
+        $ext = strtolower($uploadedFile->getClientOriginalExtension() ?: pathinfo($clientOriginalName, PATHINFO_EXTENSION) ?: 'jpg');
+        $rawBaseName = pathinfo($clientOriginalName, PATHINFO_FILENAME);
+
+        // Tạo slug an toàn cho file system và URL, đồng thời dễ tìm kiếm
+        $slug = Str::slug($rawBaseName);
+        if (empty($slug)) {
+            $slug = 'image-' . date('Ymd-His');
+        }
+        $slug = substr($slug, 0, 80);
+
+        // Tránh trùng tên khi tải lên
+        $candidateName = $slug . '.' . $ext;
+        if (Storage::disk('public')->exists($folder . '/' . $candidateName)) {
+            $candidateName = $slug . '-' . time() . '-' . strtolower(Str::random(4)) . '.' . $ext;
+        }
+
+        try {
+            $path = $uploadedFile->storeAs($folder, $candidateName, 'public');
+            if (!$path) {
+                return response()->json([
+                    'message' => 'Không thể lưu tập tin vào storage/app/public/' . $folder . '. Vui lòng kiểm tra quyền ghi (write permission) của www-data trên VPS.'
+                ], 500);
+            }
+        } catch (\Throwable $e) {
+            \Log::error('Lỗi khi lưu ảnh lên storage: ' . $e->getMessage());
+            return response()->json([
+                'message' => 'Lỗi hệ thống khi lưu tệp tin: ' . $e->getMessage() . '. Vui lòng kiểm tra phân quyền thư mục storage trên VPS.'
+            ], 500);
+        }
+
+        // Lưu metadata
+        $metadata = $this->loadMetadata();
+        $displayName = $rawBaseName ?: basename($path);
+        $metadata[$path] = [
+            'original_name' => $clientOriginalName,
+            'display_name' => $displayName,
+            'file_name' => basename($path),
+            'uploaded_at' => Carbon::now()->toIso8601String(),
+            'size' => Storage::disk('public')->size($path),
+            'folder' => $folder,
+        ];
+        $this->saveMetadata($metadata);
 
         return response()->json([
             'url' => asset('storage/' . $path),
             'path' => $path,
-            'name' => basename($path),
+            'name' => $displayName,
+            'original_name' => $clientOriginalName,
+            'file_name' => basename($path),
             'size' => Storage::disk('public')->size($path),
             'lastModified' => Carbon::now()->toIso8601String(),
             'category' => 'Tải lên',
             'source' => 'Tải lên: ' . $folder,
         ]);
+    }
+
+    // Rename an image display title
+    public function rename(Request $request)
+    {
+        $request->validate([
+            'url' => 'nullable|string',
+            'path' => 'nullable|string',
+            'name' => 'required|string|max:255',
+        ], [
+            'name.required' => 'Vui lòng nhập tên mới cho hình ảnh.',
+            'name.max' => 'Tên hình ảnh không được vượt quá 255 ký tự.',
+        ]);
+
+        $path = $request->input('path');
+        $url = $request->input('url');
+        $newName = trim($request->input('name'));
+
+        if (empty($path) && !empty($url)) {
+            $rawPath = parse_url($url, PHP_URL_PATH) ?: $url;
+            if (str_contains($rawPath, '/storage/')) {
+                $path = substr($rawPath, strpos($rawPath, '/storage/') + strlen('/storage/'));
+            }
+        }
+
+        $metadata = $this->loadMetadata();
+        $key = $path ?: $url;
+
+        if ($key) {
+            if (!isset($metadata[$key])) {
+                $metadata[$key] = [
+                    'original_name' => $newName,
+                    'file_name' => basename($key),
+                ];
+            }
+            $metadata[$key]['display_name'] = $newName;
+            $metadata[$key]['updated_at'] = Carbon::now()->toIso8601String();
+            $this->saveMetadata($metadata);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Đổi tên hình ảnh thành công',
+                'name' => $newName
+            ]);
+        }
+
+        return response()->json([
+            'message' => 'Không tìm thấy thông tin hình ảnh để đổi tên.'
+        ], 404);
     }
 
     // Delete an image
@@ -269,6 +425,20 @@ class UploadController extends Controller
                 Storage::disk('public')->delete($checkPath);
                 $deletedFromStorage = true;
             }
+        }
+
+        // Clean metadata
+        $metadata = $this->loadMetadata();
+        $keysToClean = array_filter([$path, $url, $folder . '/' . basename($name ?? ''), basename($name ?? '')]);
+        $changed = false;
+        foreach ($keysToClean as $k) {
+            if (isset($metadata[$k])) {
+                unset($metadata[$k]);
+                $changed = true;
+            }
+        }
+        if ($changed) {
+            $this->saveMetadata($metadata);
         }
 
         // 2. If URL provided, detach/clean from database models
