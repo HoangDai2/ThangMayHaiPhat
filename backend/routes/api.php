@@ -54,6 +54,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('contacts', App\Http\Controllers\ContactController::class)->middleware('permission:manage-contacts');
     Route::apiResource('promotions', PromotionController::class)->middleware('permission:manage-promotions');
     Route::apiResource('faqs', FaqController::class);
+    Route::put('/settings', [App\Http\Controllers\SiteSettingController::class, 'update']);
 
     // Bitrix Data API for Admin (support both admin/bitrix and haiphat/bitrix)
     Route::prefix('admin/bitrix')->group(function () {
@@ -84,6 +85,7 @@ Route::get('/public/banners', [BannerController::class, 'index']);
 Route::post('/public/contacts', [App\Http\Controllers\ContactController::class, 'store'])->middleware('throttle:10,1');
 Route::get('/public/promotions/active', [PromotionController::class, 'getActive']);
 Route::get('/public/faqs', [FaqController::class, 'publicIndex']);
+Route::get('/public/settings', [App\Http\Controllers\SiteSettingController::class, 'publicIndex']);
 
 // Bitrix Outbound Webhook
 Route::post('/bitrix/webhook', [App\Http\Controllers\Api\BitrixWebhookController::class, 'handle']);

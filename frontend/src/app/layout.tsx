@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Script from 'next/script';
+import GoogleAnalytics from '../components/shared/GoogleAnalytics';
 import RevealObserver from '../components/shared/RevealObserver';
 import '../index.css';
 
@@ -35,24 +36,8 @@ export default function RootLayout({
             `,
           }}
         />
-        {/* Google tag (gtag.js) */}
-        <Script
-          strategy="afterInteractive"
-          src="https://www.googletagmanager.com/gtag/js?id=G-2MJTBYK1YN"
-        />
-        <Script
-          id="google-analytics"
-          strategy="afterInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-
-              gtag('config', 'G-2MJTBYK1YN');
-            `,
-          }}
-        />
+        {/* Google tag (gtag.js) - only runs in production on non-local hostnames */}
+        <GoogleAnalytics />
       </head>
       <body className="overflow-x-hidden" suppressHydrationWarning>
         <RevealObserver />

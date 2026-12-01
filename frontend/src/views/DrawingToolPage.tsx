@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Printer,
 } from 'lucide-react';
+import Link from 'next/link';
 import PageHeader from '../components/shared/PageHeader';
 import ElevatorDrawingSheet from '../components/drawing/ElevatorDrawingSheet';
 import {
@@ -24,6 +25,7 @@ import {
   DrawingElevatorType,
   ElevatorDrawingInput,
 } from '../lib/elevatorDrawingCalculator';
+import { useSiteSettings } from '../hooks/useSiteSettings';
 import api from '../lib/api';
 
 const QUICK_PRESETS = [
@@ -33,6 +35,7 @@ const QUICK_PRESETS = [
 ];
 
 export default function DrawingToolPage() {
+  const { drawingToolEnabled, isLoading: settingsLoading } = useSiteSettings();
   const [input, setInput] = useState<ElevatorDrawingInput>(DEFAULT_DRAWING_INPUT);
   const [zoomOpen, setZoomOpen] = useState(false);
 
@@ -47,6 +50,35 @@ export default function DrawingToolPage() {
 
   const previewRef = useRef<HTMLDivElement | null>(null);
   const specs = useMemo(() => calculateElevatorSpecs(input), [input]);
+
+  if (!settingsLoading && !drawingToolEnabled) {
+    return (
+      <div className="min-h-screen bg-[#f3f4f5]">
+        <PageHeader
+          badge="Công cụ kỹ thuật"
+          title="Bản Vẽ Thang Máy Theo Kích Thước"
+          subtitle="Tính năng tạo bản vẽ tự động hiện đang tạm đóng để nâng cấp cho phiên bản tiếp theo."
+          breadcrumbs={[{ label: 'Bản vẽ thang máy' }]}
+        />
+        <main className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 py-16">
+          <div className="max-w-lg mx-auto bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
+            <h2 className="text-xl font-bold text-slate-900">
+              Tính năng đang tạm ẩn
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Công cụ bản vẽ thang máy tự động đang được hoàn thiện và sẽ ra mắt ở phiên bản tiếp theo. Quý khách cần bản vẽ kỹ thuật hố thang vui lòng liên hệ trực tiếp Hotline <strong className="text-[#285c9a]">0898 424 666</strong>.
+            </p>
+            <Link
+              href="/"
+              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#0d1f35] text-white text-sm font-semibold hover:bg-[#19375a] transition-colors"
+            >
+              Quay về trang chủ
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   const handleStopsChange = (newStops: number) => {
     const safeStops = Math.min(12, Math.max(2, newStops));

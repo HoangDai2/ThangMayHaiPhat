@@ -16,13 +16,18 @@ import {
   TrendingUp,
   Clock,
   MapPin,
-  Tag
+  Tag,
+  Ruler,
+  ExternalLink
 } from 'lucide-react';
 import { DbProject } from '../../lib/types';
+import { useSiteSettings } from '../../hooks/useSiteSettings';
 import api from '../../lib/api';
 
 export default function AdminDashboard() {
   const { hasPermission } = usePermissions();
+  const { drawingToolEnabled, mutate: mutateSettings } = useSiteSettings();
+  const [togglingDrawing, setTogglingDrawing] = useState(false);
   const [counts, setCounts] = useState({ projects: 0, products: 0, services: 0, articles: 0, reviews: 0 });
   const [recentProjects, setRecentProjects] = useState<DbProject[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,6 +58,20 @@ export default function AdminDashboard() {
       }
     })();
   }, []);
+
+  const handleToggleDrawingTool = async () => {
+    if (togglingDrawing) return;
+    const nextValue = !drawingToolEnabled;
+    setTogglingDrawing(true);
+    try {
+      await api.put('/settings', { drawing_tool_enabled: nextValue });
+      await mutateSettings({ drawing_tool_enabled: nextValue }, false);
+    } catch (err) {
+      console.error('Error updating drawing tool setting:', err);
+    } finally {
+      setTogglingDrawing(false);
+    }
+  };
 
   const statCards = [
     { title: 'Dự án thang máy', count: counts.projects, code: 'PRJ.COUNT', icon: FolderKanban, href: '/haiphat/projects', permission: 'manage_projects' },
@@ -92,6 +111,69 @@ export default function AdminDashboard() {
               <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
             </Link>
           </div>
+        </div>
+      </div>
+
+      {/* Feature Toggle Card */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0 text-[#285c9a]">
+            <Ruler className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                Công cụ Bản vẽ thang máy (/ban-ve-thang-may)
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                  drawingToolEnabled
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-slate-100 text-slate-600 border border-slate-200'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    drawingToolEnabled ? 'bg-emerald-500' : 'bg-slate-400'
+                  }`}
+                />
+                {drawingToolEnabled ? 'Đang hiển thị' : 'Đang tắt'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              Bật để hiển thị mục &ldquo;Bản vẽ&rdquo; trên thanh menu và cho phép khách hàng truy cập trang tạo bản vẽ kỹ thuật.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+          {drawingToolEnabled && (
+            <Link
+              href="/ban-ve-thang-may"
+              target="_blank"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <span>Xem trang</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </Link>
+          )}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={drawingToolEnabled}
+            aria-label="Bật tắt hiển thị chức năng bản vẽ"
+            disabled={togglingDrawing}
+            onClick={handleToggleDrawingTool}
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#285c9a]/30 disabled:opacity-60 ${
+              drawingToolEnabled ? 'bg-emerald-500' : 'bg-slate-300'
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                drawingToolEnabled ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
         </div>
       </div>
 

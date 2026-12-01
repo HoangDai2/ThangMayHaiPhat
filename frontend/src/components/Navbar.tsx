@@ -21,15 +21,18 @@ import {
   Sparkles,
   ArrowRight,
   HelpCircle,
+  Ruler,
 } from 'lucide-react';
 import { useArticlesData } from '../hooks/useArticlesData';
 import { useProductsData } from '../hooks/useProductsData';
+import { useSiteSettings } from '../hooks/useSiteSettings';
 import { products as staticProducts } from '../data/products';
 import { useQuickQuote } from '../context/QuickQuoteContext';
 
 const navLinks = [
   { label: 'Trang chủ', href: '/', icon: Home },
   { label: 'Sản phẩm', href: '/san-pham', icon: Box },
+  { label: 'Bản vẽ', href: '/ban-ve-thang-may', icon: Ruler },
   { label: 'Dịch vụ', href: '/dich-vu', icon: Wrench },
   { label: 'Dự án', href: '/du-an', icon: FolderKanban },
   { label: 'Bài viết', href: '/bai-viet', icon: FileText },
@@ -50,6 +53,8 @@ export default function Navbar() {
 
   const { articles } = useArticlesData();
   const hasArticles = (articles && articles.length > 0) || false;
+
+  const { drawingToolEnabled } = useSiteSettings();
 
   const { products } = useProductsData();
   const productItems = products && products.length > 0 ? products : staticProducts;
@@ -110,7 +115,9 @@ export default function Navbar() {
   };
 
   const filteredNavLinks = navLinks.filter(
-    (link) => link.label !== 'Bài viết' || hasArticles
+    (link) =>
+      (link.label !== 'Bài viết' || hasArticles) &&
+      (link.label !== 'Bản vẽ' || drawingToolEnabled)
   );
 
   // Determine current theme style based on scroll state & page route
