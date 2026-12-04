@@ -2,56 +2,71 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
 use App\Models\Role;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use App\Traits\CrudTrait;
 
 class UserController extends Controller
 {
-    use CrudTrait {
-        index as traitIndex;
-        store as traitStore;
-        update as traitUpdate;
-    }
-
-    protected function getModelClass(): string
+    public function index()
     {
-        return User::class;
-    }
+        $users = User::with(['roles.permissions', 'permissions'])
+            ->latest()
+            ->get();
 
-    public function index(Request $request)
-    {
-        // Load relationships to show roles and permissions
-        $users = User::with(['roles', 'permissions'])->get();
         return response()->json($users);
+    }
+
+    public function show($id)
+    {
+        $user = User::with(['roles.permissions', 'permissions'])->findOrFail($id);
+        return response()->json($user);
     }
 
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
+            'email' => 'required|string|email|max:255|unique:users,email',
             'password' => 'required|string|min:6',
+            'roles' => 'nullable|array',
+            'roles.*' => 'uuid|exists:roles,id',
+            'permissions' => 'nullable|array',
+            'permissions.*' => 'uuid|exists:permissions,id',
+        ], [
+            'name.required' => 'Vui lòng nhập họ tên.',
+            'email.required' => 'Vui lòng nhập email.',
+            'email.email' => 'Email không đúng định dạng.',
+            'email.unique' => 'Email này đã được sử dụng.',
+            'password.required' => 'Vui lòng nhập mật khẩu.',
+            'password.min' => 'Mật khẩu phải có ít nhất 6 ký tự.',
         ]);
 
-        $data = $request->all();
-        $data['password'] = Hash::make($data['password']);
-
-        $user = User::create($data);
-
-        // Assign Employee Role if necessary (optional, but good practice)
-        // $employeeRole = Role::firstOrCreate(['name' => 'Employee']);
-        // $user->roles()->syncWithoutDetaching([$employeeRole->id]);
-
-        if ($request->has('permissions')) {
-            $user->permissions()->sync($request->permissions);
+        if (!empty($validated['roles']) && !$request->user()->isAdmin()) {
+            $adminRole = Role::where('name', 'Admin')->first();
+            if ($adminRole && in_array($adminRole->id, $validated['roles'], true)) {
+                return response()->json([
+                    'message' => 'Chỉ Quản trị viên cấp cao mới có quyền gán vai trò Admin.'
+                ], 403);
+            }
         }
 
-        $this->incrementCacheVersion();
+        $user = User::create([
+            'name' => trim($validated['name']),
+            'email' => strtolower(trim($validated['email'])),
+            'password' => Hash::make($validated['password']),
+        ]);
 
-        return response()->json($user->load('permissions'), 201);
+        if (array_key_exists('roles', $validated)) {
+            $user->roles()->sync($validated['roles'] ?? []);
+        }
+
+        if (array_key_exists('permissions', $validated)) {
+            $user->permissions()->sync($validated['permissions'] ?? []);
+        }
+
+        return response()->json($user->load(['roles.permissions', 'permissions']), 201);
     }
 
     public function update(Request $request, $id)
@@ -60,50 +75,92 @@ class UserController extends Controller
 
         // Prevent non-admin users with 'manage-users' from altering Admin accounts
         if ($user->isAdmin() && !$request->user()->isAdmin()) {
-            return response()->json(['message' => 'Chỉ Quản trị viên cấp cao mới có quyền sửa tài khoản Admin.'], 403);
+            return response()->json([
+                'message' => 'Chỉ Quản trị viên cấp cao mới có quyền sửa tài khoản Admin.'
+            ], 403);
         }
 
-        $request->validate([
-            'name' => 'sometimes|string|max:255',
-            'email' => 'sometimes|string|email|max:255|unique:users,email,'.$id,
+        $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'email' => 'sometimes|required|string|email|max:255|unique:users,email,' . $id,
             'password' => 'nullable|string|min:6',
+            'roles' => 'sometimes|array',
+            'roles.*' => 'uuid|exists:roles,id',
+            'permissions' => 'sometimes|array',
+            'permissions.*' => 'uuid|exists:permissions,id',
+        ], [
+            'name.required' => 'Họ tên không được để trống.',
+            'email.required' => 'Email không được để trống.',
+            'email.email' => 'Email không đúng định dạng.',
+            'email.unique' => 'Email này đã được sử dụng.',
+            'password.min' => 'Mật khẩu phải có ít nhất 6 ký tự.',
         ]);
 
-        $data = $request->only(['name', 'email']);
-        if (!empty($request->password)) {
-            $data['password'] = Hash::make($request->password);
+        $adminRole = Role::where('name', 'Admin')->first();
+        if (array_key_exists('roles', $validated)) {
+            $newRoles = $validated['roles'] ?? [];
+            if ($adminRole) {
+                $assigningAdmin = in_array($adminRole->id, $newRoles, true);
+                if ($assigningAdmin && !$request->user()->isAdmin()) {
+                    return response()->json([
+                        'message' => 'Chỉ Quản trị viên cấp cao mới có quyền gán vai trò Admin.'
+                    ], 403);
+                }
+                if ($user->id === $request->user()->id && $user->isAdmin() && !$assigningAdmin) {
+                    return response()->json([
+                        'message' => 'Bạn không thể tự gỡ vai trò Admin của chính mình.'
+                    ], 400);
+                }
+            }
         }
 
-        $user->update($data);
-
-        if ($request->has('permissions')) {
-            $user->permissions()->sync($request->permissions);
+        $data = [];
+        if (array_key_exists('name', $validated)) {
+            $data['name'] = trim($validated['name']);
+        }
+        if (array_key_exists('email', $validated)) {
+            $data['email'] = strtolower(trim($validated['email']));
+        }
+        if (!empty($validated['password'])) {
+            $data['password'] = Hash::make($validated['password']);
         }
 
-        $this->incrementCacheVersion();
+        if (!empty($data)) {
+            $user->update($data);
+        }
 
-        return response()->json($user->load('permissions'));
+        if (array_key_exists('roles', $validated)) {
+            $user->roles()->sync($validated['roles'] ?? []);
+        }
+
+        if (array_key_exists('permissions', $validated)) {
+            $user->permissions()->sync($validated['permissions'] ?? []);
+        }
+
+        return response()->json($user->load(['roles.permissions', 'permissions']));
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
         $user = User::findOrFail($id);
 
-        if ($user->isAdmin() && !auth()->user()->isAdmin()) {
-            return response()->json(['message' => 'Bạn không thể xóa tài khoản Quản trị viên.'], 403);
+        if ($user->isAdmin() && !$request->user()->isAdmin()) {
+            return response()->json([
+                'message' => 'Bạn không thể xóa tài khoản Quản trị viên.'
+            ], 403);
         }
 
-        if ($user->id === auth()->id()) {
-            return response()->json(['message' => 'Bạn không thể tự xóa tài khoản của chính mình.'], 400);
+        if ($user->id === $request->user()->id) {
+            return response()->json([
+                'message' => 'Bạn không thể tự xóa tài khoản của chính mình.'
+            ], 400);
         }
 
         $user->permissions()->detach();
         $user->roles()->detach();
+        $user->tokens()->delete();
         $user->delete();
-
-        $this->incrementCacheVersion();
 
         return response()->json(null, 204);
     }
 }
-

@@ -3,12 +3,16 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Jobs\SyncBitrixTaskDetailsJob;
+use App\Models\BitrixCustomer;
 use App\Models\BitrixProject;
 use App\Models\BitrixTask;
 use App\Models\BitrixUser;
-use App\Models\BitrixCustomer;
 use App\Services\BitrixService;
+use App\Services\BitrixSyncService;
+use Illuminate\Http\Request;
+use InvalidArgumentException;
+use RuntimeException;
 
 class BitrixDataController extends Controller
 {
@@ -19,18 +23,15 @@ class BitrixDataController extends Controller
     {
         $query = BitrixProject::with('customer')->orderBy('id', 'desc');
 
-        if ($request->has('search') && !empty($request->search)) {
+        if ($request->filled('search')) {
             $query->where('name', 'like', '%' . $request->search . '%');
         }
 
         $projects = $query->paginate(20);
-        
-        $totalProjects = BitrixProject::count();
-        $totalTasks = BitrixTask::count();
 
         $response = $projects->toArray();
-        $response['total_projects_count'] = $totalProjects;
-        $response['total_tasks_count'] = $totalTasks;
+        $response['total_projects_count'] = BitrixProject::count();
+        $response['total_tasks_count'] = BitrixTask::count();
 
         return response()->json($response);
     }
@@ -40,45 +41,18 @@ class BitrixDataController extends Controller
      */
     public function getTasks(Request $request)
     {
-        $query = BitrixTask::with(['project', 'creator', 'responsible'])->withCount(['comments', 'files']);
-        
-        if ($request->has('project_id')) {
-            $projectId = $request->project_id;
-            $query->where('project_id', $projectId);
+        $query = BitrixTask::with(['project.customer', 'creator', 'responsible'])
+            ->withCount(['comments', 'files']);
 
-            // Kiểm tra nếu các tác vụ trong dự án này chưa có activity_date thì tự động đồng bộ nhanh từ Bitrix
-            $hasMissingActivity = BitrixTask::where('project_id', $projectId)->whereNull('activity_date')->exists();
-            if ($hasMissingActivity) {
-                try {
-                    $project = BitrixProject::find($projectId);
-                    if ($project && $project->bitrix_id) {
-                        $bitrix = app(BitrixService::class);
-                        $res = $bitrix->call('tasks.task.list', [
-                            'filter' => ['GROUP_ID' => $project->bitrix_id],
-                            'select' => [
-                                'ID', 'TITLE', 'STATUS', 'CREATED_BY', 'RESPONSIBLE_ID', 'DEADLINE', 'GROUP_ID',
-                                'ACTIVITY_DATE', 'CHANGED_DATE', 'CREATED_DATE', 'CLOSED_DATE', 'COMMENTS_COUNT',
-                                'NEW_COMMENTS_COUNT', 'REPLICATE', 'FORKED_BY_TEMPLATE_ID', 'UF_TASK_WEBDAV_FILES'
-                            ]
-                        ]);
-                        if (!empty($res['result']['tasks'])) {
-                            foreach ($res['result']['tasks'] as $t) {
-                                BitrixTask::where('bitrix_id', $t['id'])->update([
-                                    'activity_date' => !empty($t['activityDate']) ? date('Y-m-d H:i:s', strtotime($t['activityDate'])) : (!empty($t['changedDate']) ? date('Y-m-d H:i:s', strtotime($t['changedDate'])) : null),
-                                    'new_comments_count' => $t['newCommentsCount'] ?? 0,
-                                    'raw_data' => json_encode($t)
-                                ]);
-                            }
-                        }
-                    }
-                } catch (\Exception $e) {
-                    \Log::warning('Auto sync task activity fields failed: ' . $e->getMessage());
-                }
-            }
+        if ($request->filled('project_id')) {
+            $query->where('project_id', $request->project_id);
         }
 
-        $perPage = (int) $request->get('per_page', 50);
+        $perPage = max(1, min(100, (int) $request->get('per_page', 50)));
         $tasks = $query->orderBy('deadline', 'desc')->paginate($perPage);
+
+        $this->preloadCrmCustomersForTasks($tasks->getCollection());
+
         return response()->json($tasks);
     }
 
@@ -87,88 +61,58 @@ class BitrixDataController extends Controller
      */
     public function getTaskDetails($id)
     {
-        $task = BitrixTask::with([
+        $relations = [
             'project.customer',
-            'comments' => function($q) {
+            'comments' => function ($q) {
                 $q->orderBy('created_at', 'asc')->with('files');
             },
             'files',
             'creator',
-            'responsible'
-        ])->findOrFail($id);
+            'responsible',
+        ];
 
+        $task = BitrixTask::with($relations)->findOrFail($id);
         $forceSync = request()->boolean('force_sync');
 
-        // Tự động đồng bộ chi tiết và bình luận từ Bitrix nếu chưa có hoặc khi yêu cầu force_sync
-        if ($forceSync || $task->comments->isEmpty()) {
+        if ($forceSync || ($task->details_synced_at === null && $task->comments->isEmpty())) {
             try {
-                (new \App\Jobs\SyncBitrixTaskDetailsJob($task->id, $task->bitrix_id))->handle(app(BitrixService::class));
+                (new SyncBitrixTaskDetailsJob($task->id, $task->bitrix_id))->handle(app(BitrixService::class));
                 $task->refresh();
-                $task->load([
-                    'project.customer',
-                    'comments' => function($q) {
-                        $q->orderBy('created_at', 'asc')->with('files');
-                    },
-                    'files',
-                    'creator',
-                    'responsible'
-                ]);
+                $task->load($relations);
             } catch (\Exception $e) {
                 \Log::warning("Could not sync details on-demand for task {$task->bitrix_id}: " . $e->getMessage());
             }
         }
 
         // Auto-link project customer if null but task has ufCrmTask
-        $raw = is_array($task->raw_data) ? $task->raw_data : json_decode($task->raw_data ?? '[]', true);
         if ($task->project && !$task->project->customer_id) {
-            if (!empty($raw['ufCrmTask'])) {
-                foreach ($raw['ufCrmTask'] as $crmItem) {
-                    if (str_starts_with($crmItem, 'C_')) {
-                        $contact = BitrixCustomer::where('bitrix_id', substr($crmItem, 2))->first();
-                        if ($contact) {
-                            $task->project->update(['customer_id' => $contact->id]);
-                            $task->project->setRelation('customer', $contact);
-                            break;
-                        }
-                    }
+            $contactBitrixId = $task->extractCrmContactBitrixId();
+            if ($contactBitrixId !== null) {
+                $contact = BitrixCustomer::where('bitrix_id', $contactBitrixId)->first();
+                if ($contact) {
+                    $task->project->update(['customer_id' => $contact->id]);
+                    $task->project->setRelation('customer', $contact);
+                    $task->setResolvedCustomer($contact);
                 }
             }
         }
 
-        // Fetch auditorsData if not yet saved in raw_data
-        if (empty($raw['auditorsData'])) {
-            try {
-                $bitrix = app(BitrixService::class);
-                $full = $bitrix->getTaskFullDetails($task->bitrix_id);
-                if (!empty($full['auditorsData'])) {
-                    $raw['auditorsData'] = $full['auditorsData'];
-                    $task->update(['raw_data' => json_encode($raw)]);
-                }
-            } catch (\Exception $e) {
-                // ignore
-            }
-        }
-
-        // Auto-match unassigned task files to "đã thêm một tập tin" comments if comment files is empty
+        // Auto-match unassigned task files when exact number of "đã thêm một tập tin" comments exist
         $unassignedFiles = $task->files->whereNull('comment_id')->values();
         if ($unassignedFiles->count() > 0) {
-            $fileComments = $task->comments->filter(function($c) {
-                return str_contains($c->post_message, 'thêm một tập tin') && $c->files->isEmpty();
+            $fileComments = $task->comments->filter(function ($c) {
+                return str_contains((string) $c->post_message, 'thêm một tập tin') && $c->files->isEmpty();
             })->values();
 
-            $updatedAny = false;
-            foreach ($unassignedFiles as $idx => $file) {
-                if (isset($fileComments[$idx])) {
+            if ($unassignedFiles->count() === $fileComments->count()) {
+                foreach ($unassignedFiles as $idx => $file) {
                     $file->update(['comment_id' => $fileComments[$idx]->id]);
-                    $updatedAny = true;
                 }
-            }
-            if ($updatedAny) {
                 $task->load([
-                    'comments' => function($q) {
+                    'comments' => function ($q) {
                         $q->orderBy('created_at', 'asc')->with('files');
                     },
-                    'files'
+                    'files',
                 ]);
             }
         }
@@ -181,8 +125,7 @@ class BitrixDataController extends Controller
      */
     public function getUsers()
     {
-        $users = BitrixUser::orderBy('name', 'asc')->get();
-        return response()->json($users);
+        return response()->json(BitrixUser::orderBy('name', 'asc')->get());
     }
 
     /**
@@ -190,7 +133,186 @@ class BitrixDataController extends Controller
      */
     public function getCustomers()
     {
-        $customers = BitrixCustomer::orderBy('name', 'asc')->get();
-        return response()->json($customers);
+        return response()->json(BitrixCustomer::orderBy('name', 'asc')->get());
+    }
+
+    /**
+     * Kéo và đồng bộ toàn bộ dữ liệu từ Bitrix24 (chạy nền trên web UI để tránh block server)
+     */
+    public function syncAll(Request $request, BitrixService $bitrixService, BitrixSyncService $syncService)
+    {
+        if (!$bitrixService->isConfigured()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Chưa cấu hình Bitrix Inbound Webhook URL (BITRIX_INBOUND_WEBHOOK_URL).',
+            ], 422);
+        }
+
+        $onlyNew = !$request->boolean('full');
+
+        // Cho phép chạy đồng bộ trực tiếp trong unit test hoặc khi truyền sync_now=1
+        if (app()->runningUnitTests() || $request->boolean('sync_now')) {
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(300);
+            }
+
+            try {
+                $summary = $syncService->syncAll(true, null, $onlyNew);
+
+                return response()->json([
+                    'status' => 'success',
+                    'message' => $onlyNew
+                        ? 'Đồng bộ dữ liệu mới từ Bitrix24 thành công.'
+                        : 'Đồng bộ dữ liệu từ Bitrix24 thành công.',
+                    'summary' => $summary,
+                ]);
+            } catch (InvalidArgumentException $e) {
+                return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+            } catch (RuntimeException $e) {
+                return response()->json(['status' => 'error', 'message' => $e->getMessage()], 502);
+            } catch (\Throwable $e) {
+                \Log::error('Bitrix syncAll failed: ' . $e->getMessage(), ['exception' => $e]);
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Đồng bộ dữ liệu từ Bitrix24 thất bại: ' . $e->getMessage(),
+                ], 500);
+            }
+        }
+
+        $currentStatus = $syncService->getSyncStatus();
+        if (($currentStatus['status'] ?? 'idle') === 'running') {
+            $updatedAt = !empty($currentStatus['updated_at']) ? strtotime($currentStatus['updated_at']) : 0;
+            if ($updatedAt && (time() - $updatedAt) < 600) {
+                return response()->json([
+                    'status' => 'running',
+                    'message' => $currentStatus['message'] ?? 'Đang có tiến trình đồng bộ Bitrix24 chạy dưới nền.',
+                    'sync_status' => $currentStatus,
+                ], 202);
+            }
+        }
+
+        $syncService->updateSyncStatus(
+            'running',
+            'init',
+            $onlyNew
+                ? 'Đang khởi chạy tiến trình đồng bộ dữ liệu mới Bitrix24 dưới nền...'
+                : 'Đang khởi chạy tiến trình đồng bộ Bitrix24 dưới nền...'
+        );
+        $this->spawnBackgroundSyncAll($onlyNew);
+
+        return response()->json([
+            'status' => 'running',
+            'message' => $onlyNew
+                ? 'Đã khởi chạy đồng bộ dữ liệu mới Bitrix24 dưới nền.'
+                : 'Đã khởi chạy đồng bộ toàn bộ dữ liệu Bitrix24 dưới nền.',
+            'sync_status' => $syncService->getSyncStatus(),
+        ], 202);
+    }
+
+    /**
+     * Trả về trạng thái đồng bộ toàn hệ thống
+     */
+    public function getSyncStatus(BitrixSyncService $syncService)
+    {
+        $status = $syncService->getSyncStatus();
+        if (($status['status'] ?? 'idle') === 'completed') {
+            $status['total_projects_count'] = BitrixProject::count();
+            $status['total_tasks_count'] = BitrixTask::count();
+        }
+
+        return response()->json($status);
+    }
+
+    /**
+     * Kéo và đồng bộ danh sách tác vụ của một dự án từ Bitrix24
+     */
+    public function syncProject($id, BitrixSyncService $syncService)
+    {
+        $project = BitrixProject::findOrFail($id);
+
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(120);
+        }
+
+        try {
+            $summary = $syncService->syncProjectTasks($project);
+            $project->refresh();
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Đã đồng bộ tác vụ của dự án từ Bitrix24.',
+                'summary' => $summary,
+                'project' => $project->load('customer'),
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage(),
+            ], 502);
+        } catch (\Throwable $e) {
+            \Log::error("Bitrix syncProject {$id} failed: " . $e->getMessage(), ['exception' => $e]);
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Đồng bộ dự án từ Bitrix24 thất bại: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    protected function preloadCrmCustomersForTasks($tasks): void
+    {
+        $contactIds = [];
+        foreach ($tasks as $task) {
+            if ($task->project && $task->project->customer) {
+                continue;
+            }
+            $contactId = $task->extractCrmContactBitrixId();
+            if ($contactId !== null) {
+                $contactIds[] = $contactId;
+            }
+        }
+
+        $contactIds = array_values(array_unique($contactIds));
+        $customerMap = !empty($contactIds)
+            ? BitrixCustomer::whereIn('bitrix_id', $contactIds)->get()->keyBy('bitrix_id')
+            : collect();
+
+        foreach ($tasks as $task) {
+            if ($task->project && $task->project->customer) {
+                continue;
+            }
+            $contactId = $task->extractCrmContactBitrixId();
+            $task->setResolvedCustomer($contactId !== null ? $customerMap->get($contactId) : null);
+        }
+    }
+
+    protected function spawnBackgroundSyncAll(bool $onlyNew = true): void
+    {
+        $phpBin = $this->resolvePhpCliBinary();
+        $artisan = base_path('artisan');
+        $extraFlags = $onlyNew ? '' : ' --full';
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            $cmd = 'start "" /B ' . escapeshellarg($phpBin) . ' ' . escapeshellarg($artisan) . ' bitrix:sync-all --track --only-changed' . $extraFlags . ' > NUL 2>&1';
+            @pclose(@popen($cmd, 'r'));
+            return;
+        }
+
+        $cmd = escapeshellarg($phpBin) . ' ' . escapeshellarg($artisan) . ' bitrix:sync-all --track --only-changed' . $extraFlags . ' > /dev/null 2>&1 &';
+        @pclose(@popen($cmd, 'r'));
+    }
+
+    protected function resolvePhpCliBinary(): string
+    {
+        $binary = PHP_BINARY;
+        if (str_contains(strtolower(basename($binary)), 'fpm')) {
+            $candidate = PHP_BINDIR . DIRECTORY_SEPARATOR . 'php';
+            return is_executable($candidate) ? $candidate : 'php';
+        }
+        return $binary;
     }
 }

@@ -24,6 +24,7 @@ import {
   FileText
 } from 'lucide-react';
 import api from '../../lib/api';
+import { usePermissions } from '../../hooks/usePermissions';
 import { DbProject } from '../../lib/types';
 import { products as staticProducts } from '../../data/products';
 import { generateSlug } from '../../lib/slug';
@@ -61,6 +62,7 @@ const emptyForm = (defaultCat = ''): Partial<DbProject> => ({
 });
 
 export default function AdminProjects() {
+  const { hasPermission } = usePermissions();
   const [projects, setProjects] = useState<DbProject[]>([]);
   const [productsList, setProductsList] = useState<{ id: string; title: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,9 +86,13 @@ export default function AdminProjects() {
   const fetchProducts = async () => {
     try {
       let res;
-      try {
-        res = await api.get('/products?sort_by=created_at&sort_dir=asc');
-      } catch {
+      if (hasPermission('manage-products')) {
+        try {
+          res = await api.get('/products?sort_by=created_at&sort_dir=asc', { skipForbiddenRedirect: true });
+        } catch {
+          res = await api.get('/public/products');
+        }
+      } else {
         res = await api.get('/public/products');
       }
       if (res.data && Array.isArray(res.data) && res.data.length > 0) {

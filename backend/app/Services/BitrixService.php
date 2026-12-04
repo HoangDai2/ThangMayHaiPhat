@@ -11,10 +11,59 @@ use Intervention\Image\Drivers\Gd\Driver;
 class BitrixService
 {
     protected $webhookUrl;
+    protected ?string $lastError = null;
 
     public function __construct()
     {
         $this->webhookUrl = config('services.bitrix.inbound_webhook');
+    }
+
+    public function isConfigured(): bool
+    {
+        return !empty($this->webhookUrl);
+    }
+
+    public function getLastError(): ?string
+    {
+        return $this->lastError;
+    }
+
+    /**
+     * Resolve the configured filesystem disk used to store Bitrix attachments.
+     */
+    public function getStorageDiskName(): string
+    {
+        $disk = (string) config('services.bitrix.disk', 'public');
+        if ($disk === '' || !config("filesystems.disks.{$disk}")) {
+            return 'public';
+        }
+
+        if ($disk === 'bitrix_r2') {
+            $r2Config = config('filesystems.disks.bitrix_r2', []);
+            if (
+                empty($r2Config['key']) ||
+                empty($r2Config['secret']) ||
+                empty($r2Config['bucket']) ||
+                empty($r2Config['endpoint'])
+            ) {
+                return 'public';
+            }
+        }
+
+        return $disk;
+    }
+
+    /**
+     * Check whether a downloaded Bitrix attachment exists on the configured disk.
+     */
+    public function fileExists(?string $localPath): bool
+    {
+        if (empty($localPath)) {
+            return false;
+        }
+
+        $cleanPath = ltrim(preg_replace('#^/?storage/#', '', $localPath), '/');
+        return Storage::disk($this->getStorageDiskName())->exists($cleanPath);
     }
 
     /**
@@ -22,7 +71,10 @@ class BitrixService
      */
     public function call($method, $params = [])
     {
+        $this->lastError = null;
+
         if (!$this->webhookUrl) {
+            $this->lastError = 'Chưa cấu hình Bitrix Inbound Webhook URL (BITRIX_INBOUND_WEBHOOK_URL).';
             Log::error('Bitrix Inbound Webhook URL chưa được cấu hình.');
             return null;
         }
@@ -51,9 +103,11 @@ class BitrixService
                 break;
             } while ($attempt <= $maxRetries);
 
+            $this->lastError = "Lỗi gọi API Bitrix ({$method})" . ($response ? " [HTTP {$response->status()}]" : '');
             Log::error("Lỗi gọi API Bitrix: {$method}", ['response' => $response ? $response->body() : 'No response']);
             return null;
         } catch (\Exception $e) {
+            $this->lastError = "Lỗi kết nối API Bitrix ({$method}): " . $e->getMessage();
             Log::error("Exception khi gọi API Bitrix: {$method}", ['error' => $e->getMessage()]);
             return null;
         }
@@ -108,33 +162,54 @@ class BitrixService
         return $allData;
     }
 
-    public function getUsers($callback = null)
+    public function getUsers($callback = null, array $filter = [])
     {
-        return $this->callPaginated('user.get', [], 'result', $callback);
+        $params = [];
+        if (!empty($filter)) {
+            $params['filter'] = $filter;
+        }
+
+        return $this->callPaginated('user.get', $params, 'result', $callback);
     }
 
-    public function getCustomers($callback = null)
+    public function getCustomers($callback = null, array $filter = [])
     {
         // Example for CRM Contacts
-        return $this->callPaginated('crm.contact.list', [
+        $params = [
             'select' => ['ID', 'NAME', 'LAST_NAME', 'PHONE', 'EMAIL']
-        ], 'result', $callback);
+        ];
+        if (!empty($filter)) {
+            $params['filter'] = $filter;
+        }
+
+        return $this->callPaginated('crm.contact.list', $params, 'result', $callback);
     }
 
-    public function getProjects($callback = null)
+    public function getProjects($callback = null, array $filter = [])
     {
-        return $this->callPaginated('sonet_group.get', [], 'result', $callback);
+        $params = [];
+        if (!empty($filter)) {
+            $params['FILTER'] = $filter;
+        }
+
+        return $this->callPaginated('sonet_group.get', $params, 'result', $callback);
     }
 
-    public function getTasks($callback = null)
+    public function getTasks($callback = null, array $filter = [])
     {
-        return $this->callPaginated('tasks.task.list', [
+        $params = [
             'select' => [
                 'ID', 'TITLE', 'DESCRIPTION', 'STATUS', 'CREATED_BY', 'RESPONSIBLE_ID', 'DEADLINE', 'GROUP_ID',
                 'ACTIVITY_DATE', 'CHANGED_DATE', 'CREATED_DATE', 'CLOSED_DATE', 'COMMENTS_COUNT', 'NEW_COMMENTS_COUNT',
                 'REPLICATE', 'FORKED_BY_TEMPLATE_ID', 'UF_TASK_WEBDAV_FILES'
             ]
-        ], 'tasks', $callback);
+        ];
+
+        if (!empty($filter)) {
+            $params['filter'] = $filter;
+        }
+
+        return $this->callPaginated('tasks.task.list', $params, 'tasks', $callback);
     }
 
     public function getTaskComments($taskId)
@@ -166,49 +241,82 @@ class BitrixService
     }
 
     /**
-     * Tải file từ Bitrix, chuyển thành chuẩn WebP để giảm dung lượng và lưu vào Storage
+     * Tải file từ Bitrix: nếu là ảnh thì chuyển thành WebP, nếu là tệp khác thì lưu nguyên bản.
      *
-     * @param string $url Link download file của Bitrix
-     * @return string|null Đường dẫn tương đối trong storage
+     * @return array{local_path: string, file_type: string}|null
      */
-    public function downloadAndConvertImageToWebP($url)
+    public function downloadTaskFile(string $url, string $originalName = ''): ?array
     {
-        if (empty($url)) return null;
+        if (empty($url)) {
+            return null;
+        }
 
-        // Xử lý trường hợp URL bị thiếu host (Bitrix trả về relative URL)
         if (!preg_match('/^https?:\/\//i', $url)) {
-            $parsedUrl = parse_url($this->webhookUrl);
+            $parsedUrl = parse_url((string) $this->webhookUrl);
             $host = ($parsedUrl['scheme'] ?? 'https') . '://' . ($parsedUrl['host'] ?? 'thangmayhaiphat.bitrix24.vn');
             $url = $host . (str_starts_with($url, '/') ? '' : '/') . $url;
         }
 
         try {
-            // Tải nội dung file ảnh từ Bitrix
-            $response = Http::get($url);
+            $response = Http::timeout(30)->get($url);
             if (!$response->successful()) {
-                Log::error("Không thể tải ảnh từ Bitrix", ['url' => $url, 'status' => $response->status()]);
+                Log::error('Không thể tải file từ Bitrix', ['url' => $url, 'status' => $response->status()]);
                 return null;
             }
 
             $fileContents = $response->body();
+            $ext = strtolower(pathinfo($originalName ?: (string) parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
+            $contentType = strtolower((string) $response->header('Content-Type'));
+            $isImage = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp']) || str_starts_with($contentType, 'image/');
 
-            // Khởi tạo Intervention Image
-            $manager = new ImageManager(new Driver());
-            $image = $manager->decode($fileContents);
-            
-            // Chuyển sang định dạng WebP với chất lượng 80%
-            $encoded = $image->encode(new \Intervention\Image\Encoders\WebpEncoder(quality: 80));
+            if ($isImage) {
+                try {
+                    $manager = new ImageManager(new Driver());
+                    $image = $manager->decode($fileContents);
+                    $encoded = $image->encode(new \Intervention\Image\Encoders\WebpEncoder(quality: 80));
+                    $fileName = 'bitrix/images/' . uniqid('bx_img_') . '.webp';
+                    $diskName = $this->getStorageDiskName();
+                    if (!Storage::disk($diskName)->put($fileName, $encoded->toString())) {
+                        Log::error('Không thể lưu ảnh Bitrix lên storage disk', ['disk' => $diskName, 'path' => $fileName]);
+                        return null;
+                    }
 
-            // Tạo tên file ngẫu nhiên
-            $fileName = 'bitrix/images/' . uniqid('bx_img_') . '.webp';
-            
-            // Lưu vào storage public
-            Storage::disk('public')->put($fileName, $encoded->toString());
+                    return [
+                        'local_path' => $fileName,
+                        'file_type' => 'webp',
+                    ];
+                } catch (\Throwable $imgErr) {
+                    Log::warning('Không thể convert ảnh sang WebP, lưu file gốc', [
+                        'url' => $url,
+                        'error' => $imgErr->getMessage(),
+                    ]);
+                }
+            }
 
-            return $fileName;
-        } catch (\Exception $e) {
-            Log::error("Lỗi khi tải hoặc convert ảnh Bitrix", ['url' => $url, 'error' => $e->getMessage()]);
+            $safeExt = preg_replace('/[^a-z0-9]/i', '', $ext) ?: 'bin';
+            $rawFileName = 'bitrix/files/' . uniqid('bx_file_') . '.' . $safeExt;
+            $diskName = $this->getStorageDiskName();
+            if (!Storage::disk($diskName)->put($rawFileName, $fileContents)) {
+                Log::error('Không thể lưu file Bitrix lên storage disk', ['disk' => $diskName, 'path' => $rawFileName]);
+                return null;
+            }
+
+            return [
+                'local_path' => $rawFileName,
+                'file_type' => $safeExt,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('Lỗi khi tải file từ Bitrix', ['url' => $url, 'error' => $e->getMessage()]);
             return null;
         }
+    }
+
+    /**
+     * Tải file ảnh từ Bitrix và chuyển thành chuẩn WebP.
+     */
+    public function downloadAndConvertImageToWebP($url)
+    {
+        $result = $this->downloadTaskFile((string) $url);
+        return $result['local_path'] ?? null;
     }
 }

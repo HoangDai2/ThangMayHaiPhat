@@ -9,6 +9,7 @@ class BitrixProject extends Model
 {
     use HasFactory;
     protected $guarded = [];
+    protected $hidden = ['raw_data'];
 
     protected $appends = ['project_date_start', 'project_date_finish'];
 

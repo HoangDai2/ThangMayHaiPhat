@@ -24,6 +24,8 @@ return [
 
     'bitrix' => [
         'inbound_webhook' => env('BITRIX_INBOUND_WEBHOOK_URL'),
+        'outbound_token' => env('BITRIX_OUTBOUND_WEBHOOK_TOKEN'),
+        'disk' => env('BITRIX_STORAGE_DISK', 'public'),
     ],
 
     'ses' => [

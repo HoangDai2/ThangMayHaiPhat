@@ -81,7 +81,9 @@ export interface DbRole {
   id: string;
   name: string;
   description: string;
+  permissions?: DbPermission[];
   created_at: string;
+  updated_at?: string;
 }
 
 export interface DbPermission {
@@ -89,6 +91,15 @@ export interface DbPermission {
   name: string;
   description: string;
   created_at: string;
+}
+
+export interface DbUser {
+  id: number | string;
+  name: string;
+  email: string;
+  roles?: DbRole[];
+  permissions?: DbPermission[];
+  created_at?: string;
 }
 
 export interface DbUserRole {

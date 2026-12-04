@@ -25,30 +25,45 @@ import { useSiteSettings } from '../../hooks/useSiteSettings';
 import api from '../../lib/api';
 
 export default function AdminDashboard() {
-  const { hasPermission } = usePermissions();
+  const { hasPermission, loading: permissionsLoading } = usePermissions();
   const { drawingToolEnabled, mutate: mutateSettings } = useSiteSettings();
   const [togglingDrawing, setTogglingDrawing] = useState(false);
-  const [counts, setCounts] = useState({ projects: 0, products: 0, services: 0, articles: 0, reviews: 0 });
+  const [counts, setCounts] = useState({ projects: 0, products: 0, articles: 0, reviews: 0 });
   const [recentProjects, setRecentProjects] = useState<DbProject[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const canManageProjects = hasPermission('manage-projects');
+  const canManageProducts = hasPermission('manage-products');
+  const canManageArticles = hasPermission('manage-articles');
+  const canManageReviews = hasPermission('manage-reviews');
+  const canManageSettings = hasPermission('manage-settings');
+
   useEffect(() => {
+    if (permissionsLoading) return;
+
     (async () => {
+      setLoading(true);
       try {
-        const [proj, prod, svc, art, rev] = await Promise.all([
-          api.get('/projects'),
-          api.get('/products'),
-          api.get('/services'),
-          api.get('/articles'),
-          api.get('/reviews'),
+        const [proj, prod, art, rev] = await Promise.all([
+          canManageProjects
+            ? api.get('/projects', { skipForbiddenRedirect: true }).catch(() => ({ data: [] }))
+            : Promise.resolve({ data: [] }),
+          canManageProducts
+            ? api.get('/products', { skipForbiddenRedirect: true }).catch(() => ({ data: [] }))
+            : Promise.resolve({ data: [] }),
+          canManageArticles
+            ? api.get('/articles', { skipForbiddenRedirect: true }).catch(() => ({ data: [] }))
+            : Promise.resolve({ data: [] }),
+          canManageReviews
+            ? api.get('/reviews', { skipForbiddenRedirect: true }).catch(() => ({ data: [] }))
+            : Promise.resolve({ data: [] }),
         ]);
-        const projData = proj.data || [];
+        const projData = Array.isArray(proj.data) ? proj.data : [];
         setCounts({
           projects: projData.length,
-          products: (prod.data || []).length,
-          services: (svc.data || []).length,
-          articles: (art.data || []).length,
-          reviews: (rev.data || []).length,
+          products: Array.isArray(prod.data) ? prod.data.length : 0,
+          articles: Array.isArray(art.data) ? art.data.length : 0,
+          reviews: Array.isArray(rev.data) ? rev.data.length : 0,
         });
         setRecentProjects(projData.slice(0, 5));
       } catch (err) {
@@ -57,10 +72,10 @@ export default function AdminDashboard() {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [permissionsLoading, canManageProjects, canManageProducts, canManageArticles, canManageReviews]);
 
   const handleToggleDrawingTool = async () => {
-    if (togglingDrawing) return;
+    if (togglingDrawing || !canManageSettings) return;
     const nextValue = !drawingToolEnabled;
     setTogglingDrawing(true);
     try {
@@ -74,11 +89,13 @@ export default function AdminDashboard() {
   };
 
   const statCards = [
-    { title: 'Dự án thang máy', count: counts.projects, code: 'PRJ.COUNT', icon: FolderKanban, href: '/haiphat/projects', permission: 'manage_projects' },
-    { title: 'Sản phẩm & Linh kiện', count: counts.products, code: 'PRD.COUNT', icon: Box, href: '/haiphat/products', permission: 'manage_products' },
-    { title: 'Bài viết tin tức', count: counts.articles, code: 'ART.COUNT', icon: FileText, href: '/haiphat/articles', permission: 'manage_articles' },
-    { title: 'Đánh giá khách hàng', count: counts.reviews, code: 'REV.COUNT', icon: Star, href: '/haiphat/reviews', permission: 'manage_reviews' },
+    { title: 'Dự án thang máy', count: counts.projects, code: 'PRJ.COUNT', icon: FolderKanban, href: '/haiphat/projects', permission: 'manage-projects' },
+    { title: 'Sản phẩm & Linh kiện', count: counts.products, code: 'PRD.COUNT', icon: Box, href: '/haiphat/products', permission: 'manage-products' },
+    { title: 'Bài viết tin tức', count: counts.articles, code: 'ART.COUNT', icon: FileText, href: '/haiphat/articles', permission: 'manage-articles' },
+    { title: 'Đánh giá khách hàng', count: counts.reviews, code: 'REV.COUNT', icon: Star, href: '/haiphat/reviews', permission: 'manage-reviews' },
   ];
+
+  const visibleStatCards = statCards.filter(stat => hasPermission(stat.permission));
 
   return (
     <div className="space-y-8">
@@ -115,6 +132,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Feature Toggle Card */}
+      {canManageSettings && (
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
           <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0 text-[#285c9a]">
@@ -176,8 +194,10 @@ export default function AdminDashboard() {
           </button>
         </div>
       </div>
+      )}
 
       {/* Telemetry Stats Cards */}
+      {visibleStatCards.length > 0 && (
       <div>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
@@ -188,7 +208,7 @@ export default function AdminDashboard() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {statCards.filter(stat => hasPermission(stat.permission)).map((stat) => {
+          {visibleStatCards.map((stat) => {
             const Icon = stat.icon;
             return (
               <Link 
@@ -225,8 +245,10 @@ export default function AdminDashboard() {
           })}
         </div>
       </div>
+      )}
 
       {/* Quick Actions Grid */}
+      {(canManageProjects || canManageProducts || canManageArticles || canManageReviews) && (
       <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-sm">
         <div className="flex items-center gap-2 mb-4">
           <Layers className="w-4 h-4 text-[#285c9a]" />
@@ -234,7 +256,7 @@ export default function AdminDashboard() {
         </div>
         
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {hasPermission('manage_projects') && (
+          {canManageProjects && (
             <Link 
               href="/haiphat/projects" 
               className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl hover:bg-blue-50/60 hover:border-blue-200 transition-all group"
@@ -249,7 +271,7 @@ export default function AdminDashboard() {
             </Link>
           )}
 
-          {hasPermission('manage_products') && (
+          {canManageProducts && (
             <Link 
               href="/haiphat/products" 
               className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl hover:bg-blue-50/60 hover:border-blue-200 transition-all group"
@@ -264,7 +286,7 @@ export default function AdminDashboard() {
             </Link>
           )}
 
-          {hasPermission('manage_articles') && (
+          {canManageArticles && (
             <Link 
               href="/haiphat/articles" 
               className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl hover:bg-blue-50/60 hover:border-blue-200 transition-all group"
@@ -279,7 +301,7 @@ export default function AdminDashboard() {
             </Link>
           )}
 
-          {hasPermission('manage_reviews') && (
+          {canManageReviews && (
             <Link 
               href="/haiphat/reviews" 
               className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl hover:bg-blue-50/60 hover:border-blue-200 transition-all group"
@@ -295,9 +317,10 @@ export default function AdminDashboard() {
           )}
         </div>
       </div>
+      )}
 
       {/* Recent Projects Telemetry Table */}
-      {hasPermission('manage_projects') && (
+      {canManageProjects && (
         <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-sm">
           <div className="flex items-center justify-between mb-5">
             <div>

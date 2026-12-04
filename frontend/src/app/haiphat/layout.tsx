@@ -33,7 +33,7 @@ const sidebarItems = [
   { path: '/haiphat/projects', label: 'Dự án', icon: FolderKanban, permission: 'manage-projects' },
   { path: '/haiphat/products', label: 'Sản phẩm', icon: Box, permission: 'manage-products' },
   { path: '/haiphat/articles', label: 'Bài viết', icon: FileText, permission: 'manage-articles' },
-  { path: '/haiphat/faqs', label: 'Câu hỏi thường gặp (FAQs)', icon: HelpCircle, permission: null },
+  { path: '/haiphat/faqs', label: 'Câu hỏi thường gặp (FAQs)', icon: HelpCircle, permission: 'manage-faqs' },
   { path: '/haiphat/reviews', label: 'Đánh giá', icon: Star, permission: 'manage-reviews' },
   { path: '/haiphat/images', label: 'Hình ảnh', icon: ImageIcon, permission: 'manage-images' },
   { path: '/haiphat/users', label: 'Tài khoản', icon: Users, permission: 'manage-users' },
@@ -57,11 +57,24 @@ export default function AdminLayout({
     setIsAuthenticated(!!token);
   }, [pathname]);
 
+  const currentItem = sidebarItems.find(item => item.path === pathname) || { label: 'Quản trị hệ thống', permission: null };
+  const isRouteForbidden =
+    Boolean(isAuthenticated) &&
+    !permissionsLoading &&
+    Boolean(currentItem.permission) &&
+    !hasPermission(currentItem.permission as string);
+
   useEffect(() => {
     if (isAuthenticated === false) {
       router.replace('/haiphat/login');
     }
   }, [isAuthenticated, router]);
+
+  useEffect(() => {
+    if (isRouteForbidden) {
+      router.replace('/haiphat/403');
+    }
+  }, [isRouteForbidden, router]);
 
   if (isAuthenticated === null || (isAuthenticated && permissionsLoading)) {
     return (
@@ -80,7 +93,7 @@ export default function AdminLayout({
     );
   }
 
-  if (isAuthenticated === false) {
+  if (isAuthenticated === false || isRouteForbidden) {
     return null;
   }
 
@@ -88,8 +101,6 @@ export default function AdminLayout({
     Cookies.remove('admin_token');
     router.push('/haiphat/login');
   };
-
-  const currentItem = sidebarItems.find(item => item.path === pathname) || { label: 'Quản trị hệ thống' };
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans selection:bg-[#285c9a] selection:text-white">

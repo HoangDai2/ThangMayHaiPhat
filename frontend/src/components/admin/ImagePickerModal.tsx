@@ -60,7 +60,7 @@ export default function ImagePickerModal({
   const fetchImages = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/admin/images');
+      const res = await api.get('/admin/images', { skipForbiddenRedirect: true });
       if (res.data && Array.isArray(res.data)) {
         setImages(res.data);
       }
@@ -80,6 +80,7 @@ export default function ImagePickerModal({
         formData.append('name', file.name);
         const res = await api.post('/admin/upload', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
+          skipForbiddenRedirect: true,
         });
         if (res.data?.url) {
           onSelect(res.data.url);

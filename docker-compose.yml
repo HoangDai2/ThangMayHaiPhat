@@ -40,6 +40,18 @@ services:
       DB_USERNAME: ${DB_USERNAME:-haiphat_user}
       DB_PASSWORD: ${DB_PASSWORD:-HaiphatSecret123@}
       FILESYSTEM_DISK: public
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+      CACHE_STORE: ${CACHE_STORE:-database}
+      BITRIX_INBOUND_WEBHOOK_URL: ${BITRIX_INBOUND_WEBHOOK_URL:-}
+      BITRIX_OUTBOUND_WEBHOOK_TOKEN: ${BITRIX_OUTBOUND_WEBHOOK_TOKEN:-}
+      BITRIX_STORAGE_DISK: ${BITRIX_STORAGE_DISK:-public}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_REGION: ${R2_REGION:-auto}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      R2_USE_PATH_STYLE_ENDPOINT: ${R2_USE_PATH_STYLE_ENDPOINT:-true}
       MAIL_MAILER: ${MAIL_MAILER:-smtp}
       MAIL_SCHEME: ${MAIL_SCHEME:-}
       MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
@@ -81,6 +93,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api}
         NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-http://localhost:8000}
+        NEXT_PUBLIC_BITRIX_STORAGE_URL: ${NEXT_PUBLIC_BITRIX_STORAGE_URL:-}
     container_name: haiphat_frontend
     restart: unless-stopped
     ports:
@@ -88,6 +101,51 @@ services:
       - "${DOCKER_FRONTEND_PORT:-3001}:3000"
     depends_on:
       - backend-nginx
+    networks:
+      - haiphat_network
+
+  # 5. Queue Worker Laravel (Xử lý job đồng bộ chi tiết Bitrix & upload ảnh R2 dưới nền)
+  queue:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: haiphat_queue
+    restart: unless-stopped
+    working_dir: /var/www/backend
+    command: php artisan queue:work --sleep=3 --tries=3 --timeout=120
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_KEY: ${APP_KEY}
+      APP_URL: ${APP_URL:-http://localhost:8000}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-thangmayhaiphat}
+      DB_USERNAME: ${DB_USERNAME:-haiphat_user}
+      DB_PASSWORD: ${DB_PASSWORD:-HaiphatSecret123@}
+      FILESYSTEM_DISK: public
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+      CACHE_STORE: ${CACHE_STORE:-database}
+      BITRIX_INBOUND_WEBHOOK_URL: ${BITRIX_INBOUND_WEBHOOK_URL:-}
+      BITRIX_OUTBOUND_WEBHOOK_TOKEN: ${BITRIX_OUTBOUND_WEBHOOK_TOKEN:-}
+      BITRIX_STORAGE_DISK: ${BITRIX_STORAGE_DISK:-public}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_REGION: ${R2_REGION:-auto}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      R2_USE_PATH_STYLE_ENDPOINT: ${R2_USE_PATH_STYLE_ENDPOINT:-true}
+    volumes:
+      - ./backend:/var/www/backend
+      - backend_storage:/var/www/backend/storage
+    depends_on:
+      - mysql
+      - backend
     networks:
       - haiphat_network
 

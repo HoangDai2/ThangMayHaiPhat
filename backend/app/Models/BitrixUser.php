@@ -9,4 +9,5 @@ class BitrixUser extends Model
 {
     use HasFactory;
     protected $guarded = [];
+    protected $hidden = ['raw_data'];
 }

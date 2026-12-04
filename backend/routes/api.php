@@ -53,25 +53,22 @@ Route::middleware('auth:sanctum')->group(function () {
     
     Route::apiResource('contacts', App\Http\Controllers\ContactController::class)->middleware('permission:manage-contacts');
     Route::apiResource('promotions', PromotionController::class)->middleware('permission:manage-promotions');
-    Route::apiResource('faqs', FaqController::class);
-    Route::put('/settings', [App\Http\Controllers\SiteSettingController::class, 'update']);
+    Route::apiResource('faqs', FaqController::class)->middleware('permission:manage-faqs');
+    Route::put('/settings', [App\Http\Controllers\SiteSettingController::class, 'update'])->middleware('permission:manage-settings');
 
     // Bitrix Data API for Admin (support both admin/bitrix and haiphat/bitrix)
-    Route::prefix('admin/bitrix')->group(function () {
-        Route::get('projects', [App\Http\Controllers\Api\BitrixDataController::class, 'getProjects']);
-        Route::get('tasks', [App\Http\Controllers\Api\BitrixDataController::class, 'getTasks']);
-        Route::get('tasks/{id}', [App\Http\Controllers\Api\BitrixDataController::class, 'getTaskDetails']);
-        Route::get('users', [App\Http\Controllers\Api\BitrixDataController::class, 'getUsers']);
-        Route::get('customers', [App\Http\Controllers\Api\BitrixDataController::class, 'getCustomers']);
-    });
-
-    Route::prefix('haiphat/bitrix')->group(function () {
-        Route::get('projects', [App\Http\Controllers\Api\BitrixDataController::class, 'getProjects']);
-        Route::get('tasks', [App\Http\Controllers\Api\BitrixDataController::class, 'getTasks']);
-        Route::get('tasks/{id}', [App\Http\Controllers\Api\BitrixDataController::class, 'getTaskDetails']);
-        Route::get('users', [App\Http\Controllers\Api\BitrixDataController::class, 'getUsers']);
-        Route::get('customers', [App\Http\Controllers\Api\BitrixDataController::class, 'getCustomers']);
-    });
+    foreach (['admin/bitrix', 'haiphat/bitrix'] as $bitrixPrefix) {
+        Route::prefix($bitrixPrefix)->middleware('permission:manage-projects')->group(function () {
+            Route::get('projects', [App\Http\Controllers\Api\BitrixDataController::class, 'getProjects']);
+            Route::post('projects/{id}/sync', [App\Http\Controllers\Api\BitrixDataController::class, 'syncProject']);
+            Route::post('sync', [App\Http\Controllers\Api\BitrixDataController::class, 'syncAll']);
+            Route::get('sync/status', [App\Http\Controllers\Api\BitrixDataController::class, 'getSyncStatus']);
+            Route::get('tasks', [App\Http\Controllers\Api\BitrixDataController::class, 'getTasks']);
+            Route::get('tasks/{id}', [App\Http\Controllers\Api\BitrixDataController::class, 'getTaskDetails']);
+            Route::get('users', [App\Http\Controllers\Api\BitrixDataController::class, 'getUsers']);
+            Route::get('customers', [App\Http\Controllers\Api\BitrixDataController::class, 'getCustomers']);
+        });
+    }
 });
 
 // Public read-only routes (if needed by the frontend)

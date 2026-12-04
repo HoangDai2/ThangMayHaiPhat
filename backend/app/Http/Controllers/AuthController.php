@@ -49,7 +49,7 @@ class AuthController extends Controller
 
     public function user(Request $request)
     {
-        return response()->json($request->user()->load(['roles', 'permissions']));
+        return response()->json($request->user()->load(['roles.permissions', 'permissions']));
     }
 
     /**

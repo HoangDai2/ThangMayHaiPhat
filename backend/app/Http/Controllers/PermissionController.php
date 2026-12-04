@@ -3,13 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Permission;
-use Illuminate\Http\Request;
 
 class PermissionController extends Controller
 {
     public function index()
     {
-        $permissions = Permission::all();
+        $permissions = Permission::orderBy('created_at', 'asc')
+            ->orderBy('name', 'asc')
+            ->get();
+
         return response()->json($permissions);
     }
 }

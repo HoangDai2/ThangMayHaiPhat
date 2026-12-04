@@ -9,6 +9,7 @@ class BitrixTask extends Model
 {
     use HasFactory;
     protected $guarded = [];
+    protected $hidden = ['raw_data'];
 
     protected $appends = [
         'activity_date',
@@ -22,6 +23,53 @@ class BitrixTask extends Model
         'customer_data',
         'auditors_data'
     ];
+
+    protected ?array $decodedRawDataCache = null;
+    protected mixed $rawDataCacheSource = null;
+    protected ?array $resolvedCustomerCache = null;
+    protected bool $hasResolvedCustomerCache = false;
+
+    public function decodedRawData(): array
+    {
+        $source = $this->raw_data ?? null;
+        if ($this->decodedRawDataCache !== null && $this->rawDataCacheSource === $source) {
+            return $this->decodedRawDataCache;
+        }
+
+        $this->rawDataCacheSource = $source;
+        if (is_array($source)) {
+            return $this->decodedRawDataCache = $source;
+        }
+
+        $decoded = json_decode($source ?? '[]', true);
+        return $this->decodedRawDataCache = is_array($decoded) ? $decoded : [];
+    }
+
+    public function setResolvedCustomer(?BitrixCustomer $customer): void
+    {
+        $this->hasResolvedCustomerCache = true;
+        $this->resolvedCustomerCache = $customer ? [
+            'id' => $customer->id,
+            'bitrix_id' => $customer->bitrix_id,
+            'name' => $customer->name,
+            'phone' => $customer->phone,
+            'email' => $customer->email,
+        ] : null;
+    }
+
+    public function extractCrmContactBitrixId(): ?string
+    {
+        $raw = $this->decodedRawData();
+        if (empty($raw['ufCrmTask']) || !is_array($raw['ufCrmTask'])) {
+            return null;
+        }
+        foreach ($raw['ufCrmTask'] as $crmItem) {
+            if (is_string($crmItem) && str_starts_with($crmItem, 'C_')) {
+                return substr($crmItem, 2);
+            }
+        }
+        return null;
+    }
 
     public function project()
     {
@@ -50,7 +98,7 @@ class BitrixTask extends Model
 
     public function getActivityDateAttribute()
     {
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
+        $raw = $this->decodedRawData();
         if (!empty($raw['activityDate'])) {
             return $raw['activityDate'];
         }
@@ -72,7 +120,7 @@ class BitrixTask extends Model
 
     public function getDeadlineAttribute($value)
     {
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
+        $raw = $this->decodedRawData();
         if (!empty($raw['deadline'])) {
             return $raw['deadline'];
         }
@@ -88,7 +136,7 @@ class BitrixTask extends Model
 
     public function getCreatedDateAttribute()
     {
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
+        $raw = $this->decodedRawData();
         if (!empty($raw['createdDate'])) {
             return $raw['createdDate'];
         }
@@ -103,13 +151,13 @@ class BitrixTask extends Model
         if (isset($this->attributes['new_comments_count']) && $this->attributes['new_comments_count'] !== null) {
             return (int) $this->attributes['new_comments_count'];
         }
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
+        $raw = $this->decodedRawData();
         return (int) ($raw['newCommentsCount'] ?? 0);
     }
 
     public function getCreatorDataAttribute()
     {
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
+        $raw = $this->decodedRawData();
         $name = $raw['creator']['name'] ?? ($this->creator ? $this->creator->name : $this->created_by);
         $icon = $raw['creator']['icon'] ?? ($this->creator ? $this->creator->avatar : '');
         return [
@@ -121,7 +169,7 @@ class BitrixTask extends Model
 
     public function getResponsibleDataAttribute()
     {
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
+        $raw = $this->decodedRawData();
         $name = $raw['responsible']['name'] ?? ($this->responsible ? $this->responsible->name : $this->responsible_id);
         $icon = $raw['responsible']['icon'] ?? ($this->responsible ? $this->responsible->avatar : '');
         return [
@@ -133,7 +181,7 @@ class BitrixTask extends Model
 
     public function getCommentsCountAttribute()
     {
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
+        $raw = $this->decodedRawData();
         if (isset($raw['commentsCount']) && $raw['commentsCount'] !== null && $raw['commentsCount'] !== '') {
             return (int) $raw['commentsCount'];
         }
@@ -145,7 +193,7 @@ class BitrixTask extends Model
 
     public function getFilesCountAttribute()
     {
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
+        $raw = $this->decodedRawData();
         if (!empty($raw['ufTaskWebdavFiles']) && is_array($raw['ufTaskWebdavFiles'])) {
             return count($raw['ufTaskWebdavFiles']);
         }
@@ -157,7 +205,7 @@ class BitrixTask extends Model
 
     public function getIsRecurrentAttribute()
     {
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
+        $raw = $this->decodedRawData();
         return ($raw['replicate'] ?? 'N') === 'Y' || !empty($raw['forkedByTemplateId']);
     }
 
@@ -172,29 +220,25 @@ class BitrixTask extends Model
                 'email' => $this->project->customer->email,
             ];
         }
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
-        if (!empty($raw['ufCrmTask'])) {
-            foreach ($raw['ufCrmTask'] as $crmItem) {
-                if (str_starts_with($crmItem, 'C_')) {
-                    $contact = BitrixCustomer::where('bitrix_id', substr($crmItem, 2))->first();
-                    if ($contact) {
-                        return [
-                            'id' => $contact->id,
-                            'bitrix_id' => $contact->bitrix_id,
-                            'name' => $contact->name,
-                            'phone' => $contact->phone,
-                            'email' => $contact->email,
-                        ];
-                    }
-                }
-            }
+
+        if ($this->hasResolvedCustomerCache) {
+            return $this->resolvedCustomerCache;
         }
+
+        $contactBitrixId = $this->extractCrmContactBitrixId();
+        if ($contactBitrixId !== null) {
+            $contact = BitrixCustomer::where('bitrix_id', $contactBitrixId)->first();
+            $this->setResolvedCustomer($contact);
+            return $this->resolvedCustomerCache;
+        }
+
+        $this->setResolvedCustomer(null);
         return null;
     }
 
     public function getAuditorsDataAttribute()
     {
-        $raw = is_array($this->raw_data) ? $this->raw_data : json_decode($this->raw_data ?? '[]', true);
+        $raw = $this->decodedRawData();
         if (!empty($raw['auditorsData']) && is_array($raw['auditorsData'])) {
             $list = [];
             foreach ($raw['auditorsData'] as $a) {

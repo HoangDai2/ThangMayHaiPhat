@@ -26,6 +26,7 @@ export default function ImageUpload({ value, onChange, label = 'Hình ảnh' }: 
       
       const response = await api.post('/admin/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        skipForbiddenRedirect: true,
       });
       
       if (response.data?.url) {

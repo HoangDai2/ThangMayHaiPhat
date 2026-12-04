@@ -1,6 +1,12 @@
 import axios from 'axios';
 import Cookies from 'js-cookie';
 
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    skipForbiddenRedirect?: boolean;
+  }
+}
+
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api',
   headers: {
@@ -35,8 +41,8 @@ api.interceptors.response.use((response) => {
     ) {
       window.location.href = '/haiphat/login';
     }
-  } else if (error.response?.status === 403) {
-    if (typeof window !== 'undefined') {
+  } else if (error.response?.status === 403 && !error.config?.skipForbiddenRedirect) {
+    if (typeof window !== 'undefined' && !window.location.pathname.includes('/haiphat/403')) {
       window.location.href = '/haiphat/403';
     }
   }
