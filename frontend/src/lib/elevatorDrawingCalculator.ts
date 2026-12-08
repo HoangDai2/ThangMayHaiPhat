@@ -1,9 +1,11 @@
 export type DrawingElevatorType = 'thang_kinh' | 'thang_xay';
 export type DrawingDoorType = 'co' | 'so';
+export type DrawingCounterweightPosition = 'rear' | 'left' | 'right';
 
 export interface ElevatorDrawingInput {
   elevatorType: DrawingElevatorType;
   doorType: DrawingDoorType;
+  counterweightPosition?: DrawingCounterweightPosition;
   shaftWidth: number; // AH: Rộng phủ bì khung (thang kính) hoặc rộng thông thủy hố (thang xây) (mm)
   shaftDepth: number; // BH: Sâu phủ bì khung (thang kính) hoặc sâu thông thủy hố (thang xây) (mm)
   pitDepth: number; // PIT (mm)
@@ -34,6 +36,8 @@ export interface ElevatorDrawingSpecs {
   doorWidth: number; // CO / SO W
   doorHeight: number; // H2100
   doorTypeLabel: string;
+  counterweightPosition: DrawingCounterweightPosition;
+  counterweightPositionLabel: string;
   elevatorTypeLabel: string;
   structureSpec: string;
   pitDepth: number;
@@ -46,6 +50,7 @@ export interface ElevatorDrawingSpecs {
 export const DEFAULT_DRAWING_INPUT: ElevatorDrawingInput = {
   elevatorType: 'thang_kinh',
   doorType: 'co',
+  counterweightPosition: 'rear',
   shaftWidth: 1600,
   shaftDepth: 1600,
   pitDepth: 800,
@@ -70,16 +75,29 @@ export function calculateElevatorSpecs(input: ElevatorDrawingInput): ElevatorDra
   const clearWidth = Math.max(950, safeOuterWidth - frameDeduction);
   const clearDepth = Math.max(950, safeOuterDepth - frameDeduction);
 
-  // Cabin (AA x BB): Theo BV CHUẨN Hải Phát (AH 1300 x BH 1400 -> AA 900 x BB 800..1150; AH 1600 x BH 1500 -> AA 1200 x BB 1000)
-  const cabinWidth = Math.max(650, roundTo50(clearWidth - 400));
-  const cabinDepth = Math.max(700, roundTo50(clearDepth - 500));
+  // Cabin (AA x BB):
+  // - Đối trọng sau: rộng trừ 400mm, sâu trừ 600mm
+  // - Đối trọng ngang (trái/phải): rộng trừ 650mm, sâu trừ 350mm
+  const counterweightPosition: DrawingCounterweightPosition = input.counterweightPosition ?? 'rear';
+  const isSideCwt = counterweightPosition === 'left' || counterweightPosition === 'right';
+  const cabinWidth = Math.max(550, roundTo50(clearWidth - (isSideCwt ? 650 : 400)));
+  const cabinDepth = Math.max(600, roundTo50(clearDepth - (isSideCwt ? 350 : 600)));
   const cabinHeight = 2300;
 
   // Cửa tầng (CO / SO):
   // BV CHUẨN: AH 1300 -> CO 600-650; AH 1600 -> CO 750
   const doorRatio = input.doorType === 'co' ? 0.47 : 0.56;
-  const doorWidth = clamp(roundTo50(clearWidth * doorRatio), 600, 1100);
+  const minDoorWidth = cabinWidth >= 700 ? 600 : Math.max(450, cabinWidth - 100);
+  const maxDoorWidth = Math.max(minDoorWidth, cabinWidth - 100);
+  const doorWidth = clamp(roundTo50(Math.min(clearWidth * doorRatio, maxDoorWidth)), minDoorWidth, 1100);
   const doorHeight = 2100;
+
+  const counterweightPositionLabel =
+    counterweightPosition === 'left'
+      ? 'Đối trọng bên trái'
+      : counterweightPosition === 'right'
+        ? 'Đối trọng bên phải'
+        : 'Đối trọng sau';
 
   // Tải trọng & tốc độ theo tiêu chuẩn EHP (Hải Phát Elevator)
   const cabinArea = (cabinWidth * cabinDepth) / 1_000_000;
@@ -151,6 +169,8 @@ export function calculateElevatorSpecs(input: ElevatorDrawingInput): ElevatorDra
     doorWidth,
     doorHeight,
     doorTypeLabel: input.doorType === 'co' ? `CO W${doorWidth}×H2100 (Mở tim)` : `SO W${doorWidth}×H2100 (Mở lùa)`,
+    counterweightPosition,
+    counterweightPositionLabel,
     elevatorTypeLabel:
       input.elevatorType === 'thang_kinh' ? 'Thang kính khung thép V120' : 'Thang xây hố cột bê tông',
     structureSpec:

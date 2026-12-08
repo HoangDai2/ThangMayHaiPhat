@@ -15,148 +15,181 @@ export default function ElevatorDrawingSheet({
   className = '',
 }: ElevatorDrawingSheetProps) {
   // --- 1. MẶT BẰNG HỐ THANG (Plan View) ---
-  const planMaxBox = 245;
+  const isGlass = input.elevatorType === 'thang_kinh';
+  const cwtPos = input.counterweightPosition ?? 'rear';
+  const isSideCwt = cwtPos === 'left' || cwtPos === 'right';
+  const isLeftCwt = cwtPos === 'left';
+
+  const planMaxBox = isGlass ? 312 : 284;
   const planScale = Math.min(planMaxBox / specs.outerWidth, planMaxBox / specs.outerDepth);
-  const outerW = specs.outerWidth * planScale;
-  const outerD = specs.outerDepth * planScale;
+
+  // Thang kính: input là kích thước phủ bì khung; Thang xây: input là kích thước thông thủy (tường gạch + cột BTCT vẽ bao ngoài)
+  const brickWallPx = isGlass ? 0 : Math.max(19, Math.min(24, 200 * planScale));
   const clearW = specs.clearWidth * planScale;
   const clearD = specs.clearDepth * planScale;
+  const outerW = isGlass ? specs.outerWidth * planScale : clearW + brickWallPx * 2;
+  const outerD = isGlass ? specs.outerDepth * planScale : clearD + brickWallPx * 2;
+  // Độ dày vách khung kính theo đúng tỷ lệ bản vẽ CAD (~2.8% kích thước phủ bì)
+  const glassWallT = isGlass ? Math.min(8.5, Math.max(5.5, Math.min(outerW, outerD) * 0.028)) : brickWallPx;
+
   const cabW = specs.cabinWidth * planScale;
   const cabD = specs.cabinDepth * planScale;
-  const doorW = specs.doorWidth * planScale;
 
-  const planCenterX = 285;
-  const planCenterY = 268;
+  const planCenterX = 294;
+  const planCenterY = 296;
   const outerX = planCenterX - outerW / 2;
   const outerY = planCenterY - outerD / 2;
-  const clearX = planCenterX - clearW / 2;
-  const clearY = planCenterY - clearD / 2;
+  const clearX = isGlass ? outerX + glassWallT : planCenterX - clearW / 2;
+  const clearY = isGlass ? outerY + glassWallT : planCenterY - clearD / 2;
+  const innerSpanW = isGlass ? outerW - glassWallT * 2 : clearW;
+  const innerSpanD = isGlass ? outerD - glassWallT * 2 : clearD;
 
-  const doorZoneH = 18;
-  const cabX = planCenterX - cabW / 2;
-  const cabY = clearY + clearD - doorZoneH - cabD - 6;
+  const doorW = Math.min(cabW - 14, innerSpanW - 18, specs.doorWidth * planScale);
 
-  // Đối trọng phía sau Cabin
-  const cwtW = Math.min(cabW * 0.72, clearW * 0.6);
-  const cwtD = Math.max(14, (cabY - clearY) * 0.36);
+  // Sill cửa tầng & Sill cửa car nằm phía trước cabin
+  const sillW = isGlass
+    ? Math.min(innerSpanW - 14, Math.max(doorW + 64, innerSpanW * 0.88))
+    : Math.max(doorW + 40, innerSpanW - 8);
+  const sillX = planCenterX - sillW / 2;
+  const sillLandingH = Math.min(14.5, Math.max(10.5, innerSpanD * 0.05));
+  const sillCarH = sillLandingH;
+  const sillLandingY = clearY + innerSpanD - sillLandingH - 0.5;
+  const sillCarY = sillLandingY - sillCarH - 3;
+
+  // Cabin (AA × BB): đối trọng sau đặt giữa; đối trọng trái/phải dồn cabin lệch về phía đối diện
+  const cwtSideReserve = isSideCwt
+    ? Math.min(innerSpanW - cabW - 18, Math.max(46, (innerSpanW - cabW) * 0.65))
+    : (innerSpanW - cabW) / 2;
+  const oppSideReserve = Math.max(16, innerSpanW - cabW - cwtSideReserve);
+  const cabX = isSideCwt
+    ? isLeftCwt
+      ? clearX + cwtSideReserve
+      : clearX + oppSideReserve
+    : planCenterX - cabW / 2;
+  const cabCenterX = cabX + cabW / 2;
+  const cabY = sillCarY - cabD;
+  const cabWallT = 4.2;
+  const cabFrontWallT = isGlass ? 9.5 : 4.2;
+
+  // Đối trọng phía sau Cabin (khi cwtPos === 'rear')
+  const rearGap = Math.max(26, cabY - clearY);
+  const cwtW = isGlass
+    ? Math.min(Math.max(66, cabW * 0.64), innerSpanW - 88)
+    : Math.min(Math.max(54, cabW * 0.72), innerSpanW - 68);
+  const cwtD = Math.max(19, Math.min(28, rearGap * 0.44));
   const cwtX = planCenterX - cwtW / 2;
-  const cwtY = clearY + Math.max(8, (cabY - clearY - cwtD) * 0.42);
+  const cwtY = clearY + Math.max(9, (rearGap - cwtD) * 0.46);
+  const cwtEarW = isGlass ? 5.5 : 4;
 
-  const doorX = planCenterX - doorW / 2;
-  const doorY = clearY + clearD - 6;
+  // Đối trọng bên hông Trái / Phải (khi isSideCwt)
+  const sideCwtWallX = isLeftCwt ? clearX : clearX + innerSpanW;
+  const sideCwtCabX = isLeftCwt ? cabX : cabX + cabW;
+  const sideCwtGap = Math.max(36, Math.abs(sideCwtCabX - sideCwtWallX));
+  const sideCwtThick = Math.max(15, Math.min(22, sideCwtGap * 0.35));
+  const sideCwtLen = Math.min(Math.max(64, cabD * 0.54), innerSpanD - 78);
+  const sideCwtLeftX = isLeftCwt ? clearX + 7 : sideCwtWallX - 7 - sideCwtThick;
+  const sideCwtTopY = cabY + (cabD - sideCwtLen) / 2;
+  const sideCwtCenterX = sideCwtLeftX + sideCwtThick / 2;
+  const sideCwtCenterY = sideCwtTopY + sideCwtLen / 2;
+  const sideCwtEarH = isGlass ? 5.5 : 4;
 
-  // --- 2. MẶT CẮT ĐỨNG / KẾT CẤU MẶT TRƯỚC (Vertical Section) ---
-  const secX = 705;
-  const secWidth = 104;
-  const secTopY = 170;
-  const secBottomY = 1065;
-  const availableSecH = secBottomY - secTopY;
+  const doorCenterX = cabCenterX;
+  const doorX = doorCenterX - doorW / 2;
+  const jambW = isGlass
+    ? Math.min(17, Math.max(11, (innerSpanW - doorW) * 0.14))
+    : Math.min(10.5, Math.max(8, (innerSpanW - doorW) * 0.1));
+  const jambProtrude = isGlass ? 4.5 : 0;
+  const jambH = isGlass
+    ? outerY + outerD - (clearY + innerSpanD) + jambProtrude
+    : Math.min(10.5, brickWallPx * 0.48);
 
+  // Khoảng chừa tường gạch trước cho cửa tầng (thang xây chừa khe hở hai bên khung bao cửa)
+  const brickPocketLeft = !isGlass ? Math.max(0, doorX - jambW - clearX) : 0;
+  const brickPocketRight = !isGlass ? Math.max(0, clearX + clearW - (doorX + doorW + jambW)) : 0;
+  const roughGapLeft = !isGlass ? Math.min(28, Math.max(12, brickPocketLeft * 0.55)) : 0;
+  const roughGapRight = !isGlass ? Math.min(28, Math.max(12, brickPocketRight * 0.55)) : 0;
+  const frontWallLeftW = !isGlass ? Math.max(0, brickPocketLeft - roughGapLeft) : 0;
+  const frontWallRightW = !isGlass ? Math.max(0, brickPocketRight - roughGapRight) : 0;
+
+  // Tọa độ ray cabin & các số chú thích (1) - (6)
+  const cabRailCenterY = cabY + cabD * 0.5;
+  const oppWallX = isSideCwt ? (isLeftCwt ? clearX + innerSpanW : clearX) : clearX;
+  const oppCabSideX = isSideCwt ? (isLeftCwt ? cabX + cabW : cabX) : cabX;
+  const oppSideGap = Math.max(12, Math.abs(oppCabSideX - oppWallX));
+  const oppPlateW = Math.min(16, Math.max(7, oppSideGap - 15));
+
+  const railCalloutSideLeft = cwtPos !== 'left'; // 'rear' và 'right' đặt (1),(3) bên trái; 'left' đặt bên phải
+  const bhDimOffset = isSideCwt ? 54 : 24;
+
+  const railTargetX = railCalloutSideLeft
+    ? oppWallX + oppPlateW + 5
+    : oppWallX - oppPlateW - 5;
+  const plateTargetX = railCalloutSideLeft
+    ? oppWallX + oppPlateW * 0.55
+    : oppWallX - oppPlateW * 0.55;
+
+  const callout1X = railCalloutSideLeft ? outerX - 28 : outerX + outerW + 26;
+  const callout1Y = cabRailCenterY - 16;
+  const callout3X = callout1X;
+  const callout3Y = cabRailCenterY + 16;
+
+  const cwtRailLeftX = cwtX - cwtEarW - 3.5;
+  const cwtRailCenterY = cwtY + cwtD / 2;
+  const sideTopCwtRailY = sideCwtTopY - sideCwtEarH - 4.3;
+
+  const callout2X = !isSideCwt
+    ? cwtRailLeftX
+    : isLeftCwt
+      ? outerX - 28
+      : outerX + outerW + 26;
+  const callout2Y = !isSideCwt
+    ? isGlass
+      ? outerY - 17
+      : clearY - 7
+    : sideTopCwtRailY - 10;
+
+  const callout4X = !isSideCwt ? cwtX + Math.min(22, cwtW * 0.22) : sideCwtCenterX;
+  const callout4Y = !isSideCwt ? cwtRailCenterY : sideCwtTopY + sideCwtLen * 0.24;
+
+  const coDimY = !isGlass ? outerY + outerD + 12 : outerY + outerD + 22;
+  const brickC5InGap = !isGlass && roughGapLeft >= 24;
+  const brickC6InGap = !isGlass && roughGapRight >= 24;
+  const callout5X = brickC5InGap
+    ? doorX - jambW - roughGapLeft * 0.5
+    : Math.max(outerX + 10, Math.min(doorX - 26, doorCenterX - 64));
+  const callout5Y = brickC5InGap ? outerY + outerD - 4 : coDimY + 4;
+  const callout6X = brickC6InGap
+    ? doorX + doorW + jambW + roughGapRight * 0.5
+    : Math.min(outerX + outerW - 10, Math.max(doorX + doorW + 26, doorCenterX + 64));
+  const callout6Y = brickC6InGap ? outerY + outerD - 4 : coDimY + 4;
+
+  const planLegendItems: [string, string][] = [
+    ['1', 'Ray dẫn hướng Cabin (8K/T78)'],
+    ['2', 'Ray dẫn hướng Đối trọng (8K/T50)'],
+    ['3', 'Bas đỡ ray (Bracket liên kết)'],
+    ['4', 'Khung Đối trọng (Puly / Cáp tải)'],
+    ['5', 'Khung bao cửa tầng'],
+    [
+      '6',
+      input.doorType === 'co'
+        ? 'Sill & Cửa mở tim 2 cánh (CO)'
+        : 'Sill & Cửa mở lùa 2 cánh (SO)',
+    ],
+  ];
+
+  // --- 2. THÔNG SỐ CHIỀU CAO TẦNG / PIT / OH CHO PHỐI CẢNH 3D ---
   const floorCount = Math.max(1, specs.stops - 1);
   const normalizedFloors = Array.from({ length: floorCount }, (_, i) =>
     Math.max(2200, Math.min(6000, Number(input.floorHeights[i]) || 3300))
   );
 
   const totalMm = specs.totalHeight || specs.pitDepth + floorCount * 3300 + specs.ohHeight;
-  const secScale = availableSecH / totalMm;
-
-  const pitH = Math.max(28, specs.pitDepth * secScale);
-  const ohH = Math.max(58, specs.ohHeight * secScale);
-  const remainingH = availableSecH - pitH - ohH;
+  const secScale = (1065 - 170) / totalMm;
   const rawTravel = normalizedFloors.reduce((a, b) => a + b, 0);
-
-  const floorRects: {
-    index: number;
-    label: string;
-    heightMm: number;
-    yTop: number;
-    yBottom: number;
-    hPx: number;
-  }[] = [];
-
-  let cursorY = secBottomY - pitH;
-  for (let i = 0; i < normalizedFloors.length; i++) {
-    const hMm = normalizedFloors[i];
-    const hPx = Math.max(36, (hMm / rawTravel) * remainingH);
-    const yTop = cursorY - hPx;
-    floorRects.push({
-      index: i + 1,
-      label: `Tầng ${i + 1}`,
-      heightMm: hMm,
-      yTop,
-      yBottom: cursorY,
-      hPx,
-    });
-    cursorY = yTop;
-  }
-  const ohTopY = secTopY;
-  const ohBottomY = cursorY;
 
   // Tách OH thành: Tầng cuối (3300mm) + Phòng máy (1200–1300mm)
   const lastFloorMm = specs.ohHeight >= 4500 ? 3300 : Math.max(2400, specs.ohHeight - 1200);
   const machineRoomMm = Math.max(1000, specs.ohHeight - lastFloorMm);
-  const machineRoomRatio = machineRoomMm / (lastFloorMm + machineRoomMm);
-  const machineRoomPx = Math.max(36, ohH * machineRoomRatio);
-  const bedY = ohTopY + machineRoomPx;
-
-  // Khung cửa tầng minh họa trên mặt cắt đứng (tỷ lệ theo doorWidth / outerWidth và 2100 / 2300)
-  const renderLandingDoorFrame = (floorBottomY: number, lintelY: number) => {
-    const outerDoorW = Math.max(40, Math.min(secWidth - 20, (specs.doorWidth / specs.outerWidth) * secWidth + 6));
-    const innerDoorW = outerDoorW - 6;
-    const lintelH = Math.max(24, floorBottomY - lintelY);
-    const doorOuterH = lintelH * (2150 / 2300);
-    const doorInnerH = lintelH * (2100 / 2300);
-    const dx = secX + (secWidth - outerDoorW) / 2;
-    const dy = floorBottomY - doorOuterH;
-    const ix = dx + 3;
-    const iy = floorBottomY - doorInnerH;
-
-    return (
-      <g>
-        {/* Khuôn bao cửa tầng */}
-        <rect
-          x={dx}
-          y={dy}
-          width={outerDoorW}
-          height={doorOuterH}
-          fill="#f1f5f9"
-          stroke="#334155"
-          strokeWidth="1"
-        />
-        {/* Cánh cửa tầng */}
-        <rect
-          x={ix}
-          y={iy}
-          width={innerDoorW}
-          height={doorInnerH}
-          fill="#ffffff"
-          stroke="#475569"
-          strokeWidth="0.9"
-        />
-        {/* Đường chia cánh cửa (Mở tim CO ở giữa / Mở lùa SO lệch) */}
-        {input.doorType === 'co' ? (
-          <line
-            x1={secX + secWidth / 2}
-            y1={iy}
-            x2={secX + secWidth / 2}
-            y2={floorBottomY}
-            stroke="#475569"
-            strokeWidth="0.85"
-          />
-        ) : (
-          <line
-            x1={ix + innerDoorW * 0.52}
-            y1={iy}
-            x2={ix + innerDoorW * 0.52}
-            y2={floorBottomY}
-            stroke="#64748b"
-            strokeWidth="0.8"
-            strokeDasharray="3 2"
-          />
-        )}
-      </g>
-    );
-  };
 
   // Bảng đặc tính kỹ thuật chung (theo BV CHUẨN Hải Phát)
   const specRows: [string, string][] = [
@@ -171,6 +204,7 @@ export default function ElevatorDrawingSheet({
     ['Lọt lòng hố', `${specs.clearWidth} × ${specs.clearDepth} mm`],
     ['Kích thước Cabin (AA×BB)', `W${specs.cabinWidth} × D${specs.cabinDepth} × H${specs.cabinHeight} mm`],
     ['Kích thước cửa', specs.doorTypeLabel],
+    ['Vị trí đối trọng', specs.counterweightPositionLabel],
     ['Động cơ máy kéo', specs.tractionMachine],
     ['Nguồn điện', `${specs.powerSupply}`],
     ['Hố Pit / OH', `PIT ${specs.pitDepth} mm / OH ${specs.ohHeight} mm`],
@@ -188,6 +222,46 @@ export default function ElevatorDrawingSheet({
           <pattern id="wallHatch" width="8" height="8" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
             <line x1="0" y1="0" x2="0" y2="8" stroke="#94a3b8" strokeWidth="1.2" />
           </pattern>
+          <pattern id="brickHatchHorizontal" width="16" height="10" patternUnits="userSpaceOnUse">
+            <rect width="16" height="10" fill="#ffffff" />
+            <line x1="0" y1="5" x2="16" y2="5" stroke="#94a3b8" strokeWidth="0.7" />
+            <line x1="0" y1="10" x2="16" y2="10" stroke="#94a3b8" strokeWidth="0.7" />
+            <line x1="8" y1="0" x2="8" y2="5" stroke="#94a3b8" strokeWidth="0.7" />
+            <line x1="0" y1="5" x2="0" y2="10" stroke="#94a3b8" strokeWidth="0.7" />
+            <line x1="16" y1="5" x2="16" y2="10" stroke="#94a3b8" strokeWidth="0.7" />
+          </pattern>
+          <pattern id="brickHatchVertical" width="10" height="16" patternUnits="userSpaceOnUse">
+            <rect width="10" height="16" fill="#ffffff" />
+            <line x1="5" y1="0" x2="5" y2="16" stroke="#94a3b8" strokeWidth="0.7" />
+            <line x1="10" y1="0" x2="10" y2="16" stroke="#94a3b8" strokeWidth="0.7" />
+            <line x1="0" y1="8" x2="5" y2="8" stroke="#94a3b8" strokeWidth="0.7" />
+            <line x1="5" y1="0" x2="10" y2="0" stroke="#94a3b8" strokeWidth="0.7" />
+            <line x1="5" y1="16" x2="10" y2="16" stroke="#94a3b8" strokeWidth="0.7" />
+          </pattern>
+          <pattern id="concreteHatch" width="16" height="16" patternUnits="userSpaceOnUse">
+            <rect width="16" height="16" fill="#f8fafc" />
+            <polygon points="3,5 6,2 7,6" fill="none" stroke="#64748b" strokeWidth="0.7" />
+            <polygon points="10,13 13,10 14,14" fill="none" stroke="#64748b" strokeWidth="0.7" />
+            <circle cx="12" cy="4" r="0.7" fill="#64748b" />
+            <circle cx="4" cy="12" r="0.7" fill="#64748b" />
+            <circle cx="8" cy="8" r="0.6" fill="#94a3b8" />
+          </pattern>
+          <pattern id="isoBrickFront" width="12" height="7" patternTransform="skewY(10.93)" patternUnits="userSpaceOnUse">
+            <rect width="12" height="7" fill="#ffffff" />
+            <line x1="0" y1="3.5" x2="12" y2="3.5" stroke="#64748b" strokeWidth="0.6" />
+            <line x1="0" y1="7" x2="12" y2="7" stroke="#64748b" strokeWidth="0.6" />
+            <line x1="6" y1="0" x2="6" y2="3.5" stroke="#64748b" strokeWidth="0.6" />
+            <line x1="0" y1="3.5" x2="0" y2="7" stroke="#64748b" strokeWidth="0.6" />
+            <line x1="12" y1="3.5" x2="12" y2="7" stroke="#64748b" strokeWidth="0.6" />
+          </pattern>
+          <pattern id="isoBrickRight" width="11" height="7" patternTransform="skewY(-21.96)" patternUnits="userSpaceOnUse">
+            <rect width="11" height="7" fill="#f8fafc" />
+            <line x1="0" y1="3.5" x2="11" y2="3.5" stroke="#64748b" strokeWidth="0.6" />
+            <line x1="0" y1="7" x2="11" y2="7" stroke="#64748b" strokeWidth="0.6" />
+            <line x1="5.5" y1="0" x2="5.5" y2="3.5" stroke="#64748b" strokeWidth="0.6" />
+            <line x1="0" y1="3.5" x2="0" y2="7" stroke="#64748b" strokeWidth="0.6" />
+            <line x1="11" y1="3.5" x2="11" y2="7" stroke="#64748b" strokeWidth="0.6" />
+          </pattern>
           <marker id="arrowStart" markerWidth="6" markerHeight="6" refX="1" refY="3" orient="auto">
             <path d="M6,0 L0,3 L6,6" fill="none" stroke="#1e293b" strokeWidth="1" />
           </marker>
@@ -201,202 +275,959 @@ export default function ElevatorDrawingSheet({
         <rect x="32" y="32" width="996" height="1336" fill="none" stroke="#334155" strokeWidth="0.8" />
 
         {/* Tiêu đề các phần */}
-        <text x="285" y="72" textAnchor="middle" fontSize="15.5" fontWeight="700" fill="#0f172a" letterSpacing="0.8">
-          MẶT BẰNG BỐ TRÍ HỐ THANG
+        <text x={planCenterX} y="66" textAnchor="middle" fontSize="15.5" fontWeight="700" fill="#0f172a" letterSpacing="0.8">
+          MẶT BẰNG BỐ TRÍ THANG MÁY
         </text>
-        <line x1="150" y1="80" x2="420" y2="80" stroke="#cbd5e1" strokeWidth="1" />
+        <line x1="145" y1="74" x2="415" y2="74" stroke="#cbd5e1" strokeWidth="1" />
 
-        <text x="775" y="72" textAnchor="middle" fontSize="15.5" fontWeight="700" fill="#0f172a" letterSpacing="0.8">
+        <text x="785" y="66" textAnchor="middle" fontSize="15.5" fontWeight="700" fill="#0f172a" letterSpacing="0.8">
           {input.elevatorType === 'thang_kinh'
-            ? 'KẾT CẤU MẶT TRƯỚC KHUNG THANG'
-            : 'MẶT CẮT ĐỨNG HỐ THANG'}
+            ? 'KẾT CẤU KHUNG THANG KÍNH (3D)'
+            : 'KẾT CẤU HỐ THANG XÂY (3D)'}
         </text>
-        <line x1="635" y1="80" x2="915" y2="80" stroke="#cbd5e1" strokeWidth="1" />
+        <line x1="635" y1="74" x2="935" y2="74" stroke="#cbd5e1" strokeWidth="1" />
 
-        {/* ================= 1. MẶT BẰNG HỐ THANG ================= */}
-        {/* Trục tim cabin & tim cửa */}
-        <line
-          x1={planCenterX}
-          y1={outerY - 12}
-          x2={planCenterX}
-          y2={outerY + outerD + 12}
-          stroke="#dc2626"
-          strokeWidth="0.7"
-          strokeDasharray="8 4 2 4"
-        />
-        <line
-          x1={outerX - 12}
-          y1={cabY + cabD / 2}
-          x2={outerX + outerW + 12}
-          y2={cabY + cabD / 2}
-          stroke="#dc2626"
-          strokeWidth="0.7"
-          strokeDasharray="8 4 2 4"
-        />
+        {/* ================= 1. MẶT BẰNG BỐ TRÍ THANG MÁY ================= */}
+        {/* Kết cấu vách hố: Khung thép + Kính (thang_kinh) hoặc Cột BTCT + Tường gạch (thang_xay) */}
+        {isGlass ? (
+          (() => {
+            const ox = outerX;
+            const oy = outerY;
+            const ox2 = outerX + outerW;
+            const oy2 = outerY + outerD;
+            const colLeg = Math.min(25, Math.max(17, glassWallT * 2.65));
+            const colFrontLegLeft = Math.min(colLeg, Math.max(10, doorX - jambW - ox - 3));
+            const colFrontLegRight = Math.min(colLeg, Math.max(10, ox2 - (doorX + doorW + jambW) - 3));
+            const lip = 2.5;
 
-        {/* Vách hố / Khung thép V120 */}
-        <rect
-          x={outerX}
-          y={outerY}
-          width={outerW}
-          height={outerD}
-          fill={input.elevatorType === 'thang_xay' ? 'url(#wallHatch)' : '#f8fafc'}
-          stroke="#0f172a"
-          strokeWidth="1.8"
-        />
-        <rect
-          x={clearX}
-          y={clearY}
-          width={clearW}
-          height={clearD}
-          fill="#ffffff"
-          stroke="#0f172a"
-          strokeWidth="1.2"
-        />
+            return (
+              <g>
+                {/* Lòng hố trắng */}
+                <rect x={ox} y={oy} width={outerW} height={outerD} fill="#ffffff" stroke="none" />
 
-        {/* Cột V120 góc nếu là thang kính khung thép */}
-        {input.elevatorType === 'thang_kinh' &&
-          [
-            [outerX, outerY],
-            [outerX + outerW - 9, outerY],
-            [outerX, outerY + outerD - 9],
-            [outerX + outerW - 9, outerY + outerD - 9],
-          ].map(([cx, cy], idx) => (
-            <rect key={idx} x={cx} y={cy} width="9" height="9" fill="#1e293b" />
-          ))}
+                {/* Khung bao ngoài hố thang kính (nét vừa cho đoạn kính để làm nổi bật 4 cột thép góc nét đậm) */}
+                <polyline
+                  points={`${doorX},${oy2} ${ox},${oy2} ${ox},${oy} ${ox2},${oy} ${ox2},${oy2} ${doorX + doorW},${oy2}`}
+                  fill="none"
+                  stroke="#0f172a"
+                  strokeWidth="1.4"
+                />
 
-        {/* Đối trọng & Ray ĐT 8K */}
-        <rect x={cwtX} y={cwtY} width={cwtW} height={cwtD} fill="#e2e8f0" stroke="#0f172a" strokeWidth="1.2" />
-        <rect x={cwtX - 7} y={cwtY + cwtD / 2 - 4} width="6" height="8" fill="#475569" />
-        <rect x={cwtX + cwtW + 1} y={cwtY + cwtD / 2 - 4} width="6" height="8" fill="#475569" />
-        <text x={planCenterX} y={cwtY + cwtD / 2 + 3} textAnchor="middle" fontSize="8" fontWeight="700" fill="#0f172a">
-          ĐỐI TRỌNG (Ray ĐT 8K)
-        </text>
+                {/* Các đường vách kính phía trong giữa 4 cột thép góc (trắng, không tô xanh) */}
+                {ox2 - ox > colLeg * 2 + 6 && (
+                  <line
+                    x1={ox + colLeg - lip}
+                    y1={clearY}
+                    x2={ox2 - colLeg + lip}
+                    y2={clearY}
+                    stroke="#334155"
+                    strokeWidth="0.95"
+                  />
+                )}
+                {oy2 - oy > colLeg * 2 + 6 && (
+                  <>
+                    <line
+                      x1={clearX}
+                      y1={oy + colLeg - lip}
+                      x2={clearX}
+                      y2={oy2 - colLeg + lip}
+                      stroke="#334155"
+                      strokeWidth="0.95"
+                    />
+                    <line
+                      x1={ox2 - glassWallT}
+                      y1={oy + colLeg - lip}
+                      x2={ox2 - glassWallT}
+                      y2={oy2 - colLeg + lip}
+                      stroke="#334155"
+                      strokeWidth="0.95"
+                    />
+                  </>
+                )}
+                {/* Đường vách kính mặt trước hai bên cửa tầng */}
+                {doorX > ox + colFrontLegLeft && (
+                  <line
+                    x1={ox + colFrontLegLeft - lip}
+                    y1={clearY + innerSpanD}
+                    x2={doorX}
+                    y2={clearY + innerSpanD}
+                    stroke="#334155"
+                    strokeWidth="0.95"
+                  />
+                )}
+                {ox2 - colFrontLegRight > doorX + doorW && (
+                  <line
+                    x1={doorX + doorW}
+                    y1={clearY + innerSpanD}
+                    x2={ox2 - colFrontLegRight + lip}
+                    y2={clearY + innerSpanD}
+                    stroke="#334155"
+                    strokeWidth="0.95"
+                  />
+                )}
 
-        {/* Ray Cabin 8K (Trái & Phải) */}
-        <rect x={cabX - 10} y={cabY + cabD / 2 - 5} width="8" height="10" fill="#334155" />
-        <rect x={cabX + cabW + 2} y={cabY + cabD / 2 - 5} width="8" height="10" fill="#334155" />
-
-        {/* Cabin (AA × BB) */}
-        <rect x={cabX} y={cabY} width={cabW} height={cabD} fill="#ffffff" stroke="#0f172a" strokeWidth="1.8" />
-        <rect x={cabX + 4} y={cabY + 4} width={cabW - 8} height={cabD - 8} fill="none" stroke="#94a3b8" strokeWidth="0.8" />
-        <line x1={cabX + 4} y1={cabY + 4} x2={cabX + cabW - 4} y2={cabY + cabD - 4} stroke="#cbd5e1" strokeWidth="0.7" strokeDasharray="4 3" />
-        <line x1={cabX + cabW - 4} y1={cabY + 4} x2={cabX + 4} y2={cabY + cabD - 4} stroke="#cbd5e1" strokeWidth="0.7" strokeDasharray="4 3" />
-
-        <text x={planCenterX} y={cabY + cabD / 2 - 4} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0f172a">
-          CABIN (AA × BB)
-        </text>
-        <text x={planCenterX} y={cabY + cabD / 2 + 10} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#285c9a">
-          {specs.cabinWidth} × {specs.cabinDepth}
-        </text>
-
-        {/* Cửa tầng (CO / SO) */}
-        <rect x={doorX} y={doorY - 6} width={doorW} height="12" fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" />
-        {input.doorType === 'co' ? (
-          <>
-            <line x1={planCenterX} y1={doorY - 6} x2={planCenterX} y2={doorY + 6} stroke="#0f172a" strokeWidth="1.2" />
-            <text x={planCenterX - doorW * 0.25} y={doorY + 2.5} textAnchor="middle" fontSize="8" fill="#0f172a">
-              ←
-            </text>
-            <text x={planCenterX + doorW * 0.25} y={doorY + 2.5} textAnchor="middle" fontSize="8" fill="#0f172a">
-              →
-            </text>
-          </>
+                {/* 4 cột thép góc chữ L nét đậm nổi bật đúng bản vẽ mẫu CAD */}
+                {[
+                  // Trên trái
+                  {
+                    lPts: `${ox},${oy + colLeg} ${ox},${oy} ${ox + colLeg},${oy}`,
+                    cap1: [ox + colLeg, oy, ox + colLeg, clearY],
+                    cap2: [ox, oy + colLeg, clearX, oy + colLeg],
+                  },
+                  // Trên phải
+                  {
+                    lPts: `${ox2 - colLeg},${oy} ${ox2},${oy} ${ox2},${oy + colLeg}`,
+                    cap1: [ox2 - colLeg, oy, ox2 - colLeg, clearY],
+                    cap2: [ox2, oy + colLeg, ox2 - glassWallT, oy + colLeg],
+                  },
+                  // Dưới trái
+                  {
+                    lPts: `${ox},${oy2 - colLeg} ${ox},${oy2} ${ox + colFrontLegLeft},${oy2}`,
+                    cap1: [ox + colFrontLegLeft, oy2, ox + colFrontLegLeft, clearY + innerSpanD],
+                    cap2: [ox, oy2 - colLeg, clearX, oy2 - colLeg],
+                  },
+                  // Dưới phải
+                  {
+                    lPts: `${ox2 - colFrontLegRight},${oy2} ${ox2},${oy2} ${ox2},${oy2 - colLeg}`,
+                    cap1: [ox2 - colFrontLegRight, oy2, ox2 - colFrontLegRight, clearY + innerSpanD],
+                    cap2: [ox2, oy2 - colLeg, ox2 - glassWallT, oy2 - colLeg],
+                  },
+                ].map(({ lPts, cap1, cap2 }, idx) => (
+                  <g key={`steel-corner-${idx}`}>
+                    <polyline
+                      points={lPts}
+                      fill="none"
+                      stroke="#000000"
+                      strokeWidth="3"
+                      strokeLinecap="square"
+                      strokeLinejoin="miter"
+                    />
+                    <line x1={cap1[0]} y1={cap1[1]} x2={cap1[2]} y2={cap1[3]} stroke="#000000" strokeWidth="2.1" />
+                    <line x1={cap2[0]} y1={cap2[1]} x2={cap2[2]} y2={cap2[3]} stroke="#000000" strokeWidth="2.1" />
+                  </g>
+                ))}
+              </g>
+            );
+          })()
         ) : (
-          <text x={planCenterX} y={doorY + 2.5} textAnchor="middle" fontSize="8" fill="#0f172a">
-            → →
-          </text>
+          <g>
+            {/* Nền lòng hố trắng */}
+            <rect x={clearX} y={clearY} width={clearW} height={clearD} fill="#ffffff" stroke="none" />
+
+            {/* Tường gạch trên */}
+            <rect
+              x={clearX}
+              y={outerY}
+              width={clearW}
+              height={brickWallPx}
+              fill="url(#brickHatchHorizontal)"
+              stroke="#0f172a"
+              strokeWidth="1.2"
+            />
+            {/* Tường gạch trái */}
+            <rect
+              x={outerX}
+              y={clearY}
+              width={brickWallPx}
+              height={clearD}
+              fill="url(#brickHatchVertical)"
+              stroke="#0f172a"
+              strokeWidth="1.2"
+            />
+            {/* Tường gạch phải */}
+            <rect
+              x={clearX + clearW}
+              y={clearY}
+              width={brickWallPx}
+              height={clearD}
+              fill="url(#brickHatchVertical)"
+              stroke="#0f172a"
+              strokeWidth="1.2"
+            />
+            {/* Tường gạch trước (trái & phải cửa tầng - chừa khoảng hở lắp khung bao cửa) */}
+            {frontWallLeftW > 4 && (
+              <rect
+                x={clearX}
+                y={clearY + clearD}
+                width={frontWallLeftW}
+                height={brickWallPx}
+                fill="url(#brickHatchHorizontal)"
+                stroke="#0f172a"
+                strokeWidth="1.25"
+              />
+            )}
+            {frontWallRightW > 4 && (
+              <rect
+                x={clearX + clearW - frontWallRightW}
+                y={clearY + clearD}
+                width={frontWallRightW}
+                height={brickWallPx}
+                fill="url(#brickHatchHorizontal)"
+                stroke="#0f172a"
+                strokeWidth="1.25"
+              />
+            )}
+
+            {/* 4 Cột Bê tông cốt thép ở 4 góc */}
+            {[
+              [outerX, outerY],
+              [clearX + clearW, outerY],
+              [outerX, clearY + clearD],
+              [clearX + clearW, clearY + clearD],
+            ].map(([cx, cy], idx) => (
+              <rect
+                key={`col-${idx}`}
+                x={cx}
+                y={cy}
+                width={brickWallPx}
+                height={brickWallPx}
+                fill="url(#concreteHatch)"
+                stroke="#000000"
+                strokeWidth="1.65"
+              />
+            ))}
+          </g>
         )}
 
-        {/* Kích thước AH (Top) */}
-        <line x1={outerX} y1={outerY - 34} x2={outerX} y2={outerY - 6} stroke="#64748b" strokeWidth="0.8" />
-        <line x1={outerX + outerW} y1={outerY - 34} x2={outerX + outerW} y2={outerY - 6} stroke="#64748b" strokeWidth="0.8" />
-        <line
-          x1={outerX + 2}
-          y1={outerY - 26}
-          x2={outerX + outerW - 2}
-          y2={outerY - 26}
-          stroke="#1e293b"
-          strokeWidth="1"
-          markerStart="url(#arrowStart)"
-          markerEnd="url(#arrowEnd)"
-        />
-        <text x={planCenterX} y={outerY - 32} textAnchor="middle" fontSize="11" fontWeight="700" fill="#0f172a">
-          AH = {specs.outerWidth} mm
+        {/* 2 Khung bao cửa tầng (5): chữ C ôm vách kính (thang_kinh) hoặc ô vuông nhỏ dưới Sill (thang_xay) */}
+        {(() => {
+          const jambTopY = clearY + innerSpanD;
+          const leftOuterX = doorX - jambW;
+          const rightInnerX = doorX + doorW;
+
+          if (!isGlass) {
+            return (
+              <g>
+                <rect
+                  x={leftOuterX}
+                  y={jambTopY}
+                  width={jambW}
+                  height={jambH}
+                  fill="#ffffff"
+                  stroke="#0f172a"
+                  strokeWidth="1.4"
+                />
+                <rect
+                  x={rightInnerX}
+                  y={jambTopY}
+                  width={jambW}
+                  height={jambH}
+                  fill="#ffffff"
+                  stroke="#0f172a"
+                  strokeWidth="1.4"
+                />
+              </g>
+            );
+          }
+
+          const slotW = Math.min(2.6, jambW * 0.24);
+          const slotTop = jambTopY + 1.4;
+          const slotBottom = jambTopY + Math.max(4, jambH - jambProtrude - 1.2);
+          return (
+            <g>
+              {/* Khung bao trái */}
+              <rect
+                x={leftOuterX}
+                y={jambTopY}
+                width={jambW}
+                height={jambH}
+                fill="none"
+                stroke="#0f172a"
+                strokeWidth="1.2"
+              />
+              <polyline
+                points={`${doorX},${slotTop} ${doorX - slotW},${slotTop} ${doorX - slotW},${slotBottom} ${doorX},${slotBottom}`}
+                fill="none"
+                stroke="#334155"
+                strokeWidth="0.85"
+              />
+              {/* Khung bao phải */}
+              <rect
+                x={rightInnerX}
+                y={jambTopY}
+                width={jambW}
+                height={jambH}
+                fill="none"
+                stroke="#0f172a"
+                strokeWidth="1.2"
+              />
+              <polyline
+                points={`${rightInnerX},${slotTop} ${rightInnerX + slotW},${slotTop} ${rightInnerX + slotW},${slotBottom} ${rightInnerX},${slotBottom}`}
+                fill="none"
+                stroke="#334155"
+                strokeWidth="0.85"
+              />
+            </g>
+          );
+        })()}
+
+        {/* Đối trọng (4) & Bracket + Ray đối trọng (2) */}
+        {!isSideCwt ? (
+          <g>
+            {/* Bracket đối trọng trái & phải bắt vào vách sau (vát chéo 45° + bản mã đỉnh) */}
+            {[
+              { side: 'left', edgeX: cwtX - cwtEarW },
+              { side: 'right', edgeX: cwtX + cwtW + cwtEarW },
+            ].map(({ side, edgeX }) => {
+              const isLeft = side === 'left';
+              const railClear = 5.5;
+              const legInnerX = isLeft ? edgeX - railClear : edgeX + railClear;
+              const legW = 9;
+              const topW = 16.5;
+              const brkTopY = clearY + 0.5;
+              const brkBottomY = cwtY + cwtD + 3.5;
+              const topDropY = Math.min(brkTopY + 11, cwtRailCenterY - 4);
+              const chamferY = topDropY + 5.5;
+              const dir = isLeft ? -1 : 1;
+
+              const bracketPts = [
+                `${legInnerX},${brkTopY}`,
+                `${legInnerX + dir * topW},${brkTopY}`,
+                `${legInnerX + dir * topW},${topDropY}`,
+                `${legInnerX + dir * legW},${chamferY}`,
+                `${legInnerX + dir * legW},${brkBottomY}`,
+                `${legInnerX},${brkBottomY}`,
+              ].join(' ');
+
+              const boltX = legInnerX + dir * (legW / 2);
+              const railBaseX = isLeft ? legInnerX : legInnerX - 2.4;
+              const railStemX = isLeft ? legInnerX + 2.2 : edgeX + 1.2;
+              const railStemW = Math.max(2.5, railClear - 3.4);
+
+              return (
+                <g key={`cwt-brk-${side}`}>
+                  {/* Bản mã đỉnh dài tựa vách sau */}
+                  <line
+                    x1={isLeft ? legInnerX + dir * (topW + 6) : legInnerX - 7}
+                    y1={brkTopY}
+                    x2={isLeft ? legInnerX + 7 : legInnerX + dir * (topW + 6)}
+                    y2={brkTopY}
+                    stroke="#0f172a"
+                    strokeWidth="1.2"
+                  />
+                  {/* Thân bracket vát chéo */}
+                  <polygon points={bracketPts} fill="#ffffff" stroke="#334155" strokeWidth="0.95" />
+                  {/* 2 lỗ bu-lông */}
+                  <circle cx={boltX} cy={cwtRailCenterY - 5} r="1.3" fill="#ffffff" stroke="#334155" strokeWidth="0.85" />
+                  <circle cx={boltX} cy={brkBottomY - 5} r="1.3" fill="#ffffff" stroke="#334155" strokeWidth="0.85" />
+                  {/* Ray chữ T đối trọng (2) */}
+                  <rect x={railBaseX} y={cwtRailCenterY - 5} width="2.4" height="10" fill="#0f172a" />
+                  <rect x={railStemX} y={cwtRailCenterY - 1.5} width={railStemW} height="3" fill="#0f172a" />
+                </g>
+              );
+            })}
+
+            {/* Khung đối trọng có 2 tai dẫn hướng hai đầu */}
+            {(() => {
+              const earTopY = cwtRailCenterY - cwtD * 0.28;
+              const earBotY = cwtRailCenterY + cwtD * 0.28;
+              const cwtOuterPts = [
+                `${cwtX},${cwtY}`,
+                `${cwtX + cwtW},${cwtY}`,
+                `${cwtX + cwtW},${earTopY}`,
+                `${cwtX + cwtW + cwtEarW},${earTopY}`,
+                `${cwtX + cwtW + cwtEarW},${earBotY}`,
+                `${cwtX + cwtW},${earBotY}`,
+                `${cwtX + cwtW},${cwtY + cwtD}`,
+                `${cwtX},${cwtY + cwtD}`,
+                `${cwtX},${earBotY}`,
+                `${cwtX - cwtEarW},${earBotY}`,
+                `${cwtX - cwtEarW},${earTopY}`,
+                `${cwtX},${earTopY}`,
+              ].join(' ');
+              return (
+                <>
+                  <polygon points={cwtOuterPts} fill="#ffffff" stroke="#0f172a" strokeWidth="1.4" />
+                  <rect
+                    x={cwtX + 2.2}
+                    y={cwtY + 2.2}
+                    width={cwtW - 4.4}
+                    height={cwtD - 4.4}
+                    fill="none"
+                    stroke="#64748b"
+                    strokeWidth="0.75"
+                  />
+                </>
+              );
+            })()}
+
+            {/* Chi tiết puly / móc cáp giữa đối trọng */}
+            {cwtW >= 60 && (
+              <g>
+                <rect
+                  x={planCenterX - 5}
+                  y={cwtRailCenterY - 4.5}
+                  width="17"
+                  height="9"
+                  fill="#ffffff"
+                  stroke="#334155"
+                  strokeWidth="0.85"
+                />
+                <circle cx={planCenterX - 2} cy={cwtRailCenterY - 4.5} r="1.4" fill="#ffffff" stroke="#334155" strokeWidth="0.8" />
+                <circle cx={planCenterX - 2} cy={cwtRailCenterY + 4.5} r="1.4" fill="#ffffff" stroke="#334155" strokeWidth="0.8" />
+                <circle cx={planCenterX - 8} cy={cwtRailCenterY} r="1.4" fill="#ffffff" stroke="#334155" strokeWidth="0.8" />
+              </g>
+            )}
+          </g>
+        ) : (
+          <g>
+            {/* Bracket đối trọng trên & dưới bắt vào vách hông (trái hoặc phải) */}
+            {[
+              { pos: 'top', edgeY: sideCwtTopY - sideCwtEarH },
+              { pos: 'bottom', edgeY: sideCwtTopY + sideCwtLen + sideCwtEarH },
+            ].map(({ pos, edgeY }) => {
+              const isTop = pos === 'top';
+              const railClear = 5.5;
+              const legInnerY = isTop ? edgeY - railClear : edgeY + railClear;
+              const legH = 9;
+              const topH = 16;
+              const brkWallX = isLeftCwt ? sideCwtWallX + 0.5 : sideCwtWallX - 0.5;
+              const brkTipX = isLeftCwt ? sideCwtLeftX + sideCwtThick + 3.5 : sideCwtLeftX - 3.5;
+              const dirX = isLeftCwt ? 1 : -1;
+              const dirY = isTop ? -1 : 1;
+              const wallDropX = isLeftCwt
+                ? Math.min(brkWallX + 10.5, sideCwtCenterX - 4)
+                : Math.max(brkWallX - 10.5, sideCwtCenterX + 4);
+              const chamferX = wallDropX + dirX * 5;
+
+              const bracketPts = [
+                `${brkWallX},${legInnerY}`,
+                `${brkWallX},${legInnerY + dirY * topH}`,
+                `${wallDropX},${legInnerY + dirY * topH}`,
+                `${chamferX},${legInnerY + dirY * legH}`,
+                `${brkTipX},${legInnerY + dirY * legH}`,
+                `${brkTipX},${legInnerY}`,
+              ].join(' ');
+
+              const boltY = legInnerY + dirY * (legH / 2);
+              const railBaseY = isTop ? legInnerY : legInnerY - 2.4;
+              const railStemY = isTop ? legInnerY + 2.2 : edgeY + 1.2;
+              const railStemH = Math.max(2.5, railClear - 3.4);
+
+              return (
+                <g key={`side-cwt-brk-${pos}`}>
+                  {/* Bản mã tựa vách hông */}
+                  <line
+                    x1={brkWallX}
+                    y1={isTop ? legInnerY + dirY * (topH + 5) : legInnerY - 6}
+                    x2={brkWallX}
+                    y2={isTop ? legInnerY + 6 : legInnerY + dirY * (topH + 5)}
+                    stroke="#0f172a"
+                    strokeWidth="1.2"
+                  />
+                  {/* Thân bracket vát chéo */}
+                  <polygon points={bracketPts} fill="#ffffff" stroke="#334155" strokeWidth="0.95" />
+                  {/* 2 lỗ bu-lông */}
+                  <circle cx={sideCwtCenterX - 4.5} cy={boltY} r="1.25" fill="#ffffff" stroke="#334155" strokeWidth="0.85" />
+                  <circle cx={brkTipX - dirX * 4.5} cy={boltY} r="1.25" fill="#ffffff" stroke="#334155" strokeWidth="0.85" />
+                  {/* Ray chữ T đối trọng (2) */}
+                  <rect x={sideCwtCenterX - 5} y={railBaseY} width="10" height="2.4" fill="#0f172a" />
+                  <rect x={sideCwtCenterX - 1.5} y={railStemY} width="3" height={railStemH} fill="#0f172a" />
+                </g>
+              );
+            })}
+
+            {/* Khung đối trọng dọc có 2 tai dẫn hướng trên & dưới */}
+            {(() => {
+              const earLeftX = sideCwtCenterX - sideCwtThick * 0.28;
+              const earRightX = sideCwtCenterX + sideCwtThick * 0.28;
+              const sideCwtOuterPts = [
+                `${sideCwtLeftX},${sideCwtTopY}`,
+                `${earLeftX},${sideCwtTopY}`,
+                `${earLeftX},${sideCwtTopY - sideCwtEarH}`,
+                `${earRightX},${sideCwtTopY - sideCwtEarH}`,
+                `${earRightX},${sideCwtTopY}`,
+                `${sideCwtLeftX + sideCwtThick},${sideCwtTopY}`,
+                `${sideCwtLeftX + sideCwtThick},${sideCwtTopY + sideCwtLen}`,
+                `${earRightX},${sideCwtTopY + sideCwtLen}`,
+                `${earRightX},${sideCwtTopY + sideCwtLen + sideCwtEarH}`,
+                `${earLeftX},${sideCwtTopY + sideCwtLen + sideCwtEarH}`,
+                `${earLeftX},${sideCwtTopY + sideCwtLen}`,
+                `${sideCwtLeftX},${sideCwtTopY + sideCwtLen}`,
+              ].join(' ');
+              return (
+                <>
+                  <polygon points={sideCwtOuterPts} fill="#ffffff" stroke="#0f172a" strokeWidth="1.4" />
+                  <rect
+                    x={sideCwtLeftX + 2.2}
+                    y={sideCwtTopY + 2.2}
+                    width={sideCwtThick - 4.4}
+                    height={sideCwtLen - 4.4}
+                    fill="none"
+                    stroke="#64748b"
+                    strokeWidth="0.75"
+                  />
+                </>
+              );
+            })()}
+
+            {/* Chi tiết puly / móc cáp giữa đối trọng (xoay dọc) */}
+            {sideCwtLen >= 58 && (
+              <g>
+                <rect
+                  x={sideCwtCenterX - 4}
+                  y={sideCwtCenterY - 4}
+                  width="8"
+                  height="15"
+                  fill="#ffffff"
+                  stroke="#334155"
+                  strokeWidth="0.85"
+                />
+                <circle cx={sideCwtCenterX - 4} cy={sideCwtCenterY - 1} r="1.35" fill="#ffffff" stroke="#334155" strokeWidth="0.8" />
+                <circle cx={sideCwtCenterX + 4} cy={sideCwtCenterY - 1} r="1.35" fill="#ffffff" stroke="#334155" strokeWidth="0.8" />
+                <circle cx={sideCwtCenterX} cy={sideCwtCenterY - 7} r="1.35" fill="#ffffff" stroke="#334155" strokeWidth="0.8" />
+              </g>
+            )}
+          </g>
+        )}
+
+        {/* Ray dẫn hướng Cabin (1) & Bas đỡ ray Bracket (3) (Trái & Phải) */}
+        {[
+          { side: 'left', wallX: clearX, cabSideX: cabX },
+          { side: 'right', wallX: clearX + innerSpanW, cabSideX: cabX + cabW },
+        ].map(({ side, wallX, cabSideX }) => {
+          const isLeft = side === 'left';
+          const isCwtSideRail = isSideCwt && ((isLeft && isLeftCwt) || (!isLeft && !isLeftCwt));
+          const shoeX = isLeft ? cabSideX - 2.6 : cabSideX;
+
+          if (isCwtSideRail) {
+            // Bên có đối trọng hông: ray cabin đặt giữa mặt trong đối trọng và guốc trượt cabin, tay đỡ nối về vách
+            const cwtInnerEdgeX = isLeft ? sideCwtLeftX + sideCwtThick : sideCwtLeftX;
+            const anchorX = isLeft
+              ? Math.max(cwtInnerEdgeX + 3, cabSideX - 18)
+              : Math.min(cwtInnerEdgeX - 3, cabSideX + 18);
+            const flangeW = 4;
+            const flangeX = isLeft ? anchorX : anchorX - flangeW;
+            const railFlangeX = isLeft ? flangeX + flangeW : flangeX - 2.4;
+            const railTipX = isLeft ? cabSideX - 4 : cabSideX + 4;
+            const railStemX = isLeft ? railFlangeX + 2.2 : railTipX;
+            const railStemW = Math.max(3, Math.abs((isLeft ? railTipX : railFlangeX) - (isLeft ? railFlangeX + 2.2 : railTipX)));
+
+            return (
+              <g key={`cab-rail-${side}`}>
+                {/* Tay giằng bracket đi qua sau đối trọng ra vách hố */}
+                <line x1={wallX} y1={cabRailCenterY - 8} x2={anchorX} y2={cabRailCenterY - 8} stroke="#64748b" strokeWidth="0.85" strokeDasharray="3 2" />
+                <line x1={wallX} y1={cabRailCenterY + 8} x2={anchorX} y2={cabRailCenterY + 8} stroke="#64748b" strokeWidth="0.85" strokeDasharray="3 2" />
+                <rect x={flangeX} y={cabRailCenterY - 12} width={flangeW} height="24" fill="#ffffff" stroke="#334155" strokeWidth="0.9" />
+                {/* Thanh giằng & guốc trượt cabin */}
+                <rect x={shoeX} y={cabRailCenterY - 22} width="2.4" height="44" fill="#cbd5e1" stroke="#475569" strokeWidth="0.7" />
+                <rect
+                  x={isLeft ? shoeX - 4.5 : shoeX + 2.4}
+                  y={cabRailCenterY - 10}
+                  width="4.5"
+                  height="2"
+                  fill="#ffffff"
+                  stroke="#475569"
+                  strokeWidth="0.65"
+                />
+                <rect
+                  x={isLeft ? shoeX - 4.5 : shoeX + 2.4}
+                  y={cabRailCenterY + 8}
+                  width="4.5"
+                  height="2"
+                  fill="#ffffff"
+                  stroke="#475569"
+                  strokeWidth="0.65"
+                />
+                {/* Ray chữ T cabin (1) */}
+                <rect x={railFlangeX} y={cabRailCenterY - 6.5} width="2.4" height="13" fill="#0f172a" />
+                <rect x={railStemX} y={cabRailCenterY - 1.6} width={railStemW} height="3.2" fill="#0f172a" />
+              </g>
+            );
+          }
+
+          const plateW = isSideCwt ? oppPlateW : Math.min(16, Math.max(7, Math.abs(cabSideX - wallX) - 16));
+          const plateX = isLeft ? wallX : wallX - plateW;
+          const railFlangeX = isLeft ? plateX + plateW : plateX - 2.6;
+          const railTipX = isLeft ? cabSideX - 4 : cabSideX + 4;
+          const railStemX = isLeft ? railFlangeX + 2.4 : railTipX;
+          const railStemW = Math.max(3, Math.abs((isLeft ? railTipX : railFlangeX) - (isLeft ? railFlangeX + 2.4 : railTipX)));
+
+          return (
+            <g key={`cab-rail-${side}`}>
+              {/* Bản mã bắt ray vào vách hố (3) */}
+              <rect
+                x={plateX}
+                y={cabRailCenterY - 16}
+                width={plateW}
+                height="32"
+                fill="#ffffff"
+                stroke="#334155"
+                strokeWidth="0.95"
+              />
+              <circle cx={plateX + plateW * 0.55} cy={cabRailCenterY - 9.5} r="1.35" fill="#ffffff" stroke="#334155" strokeWidth="0.8" />
+              <circle cx={plateX + plateW * 0.55} cy={cabRailCenterY + 9.5} r="1.35" fill="#ffffff" stroke="#334155" strokeWidth="0.8" />
+              {/* Thanh giằng & guốc trượt cabin kèm 2 tai gân */}
+              <rect x={shoeX} y={cabRailCenterY - 22} width="2.4" height="44" fill="#cbd5e1" stroke="#475569" strokeWidth="0.7" />
+              <rect
+                x={isLeft ? shoeX - 4.5 : shoeX + 2.4}
+                y={cabRailCenterY - 10}
+                width="4.5"
+                height="2"
+                fill="#ffffff"
+                stroke="#475569"
+                strokeWidth="0.65"
+              />
+              <rect
+                x={isLeft ? shoeX - 4.5 : shoeX + 2.4}
+                y={cabRailCenterY + 8}
+                width="4.5"
+                height="2"
+                fill="#ffffff"
+                stroke="#475569"
+                strokeWidth="0.65"
+              />
+              {/* Ray dẫn hướng chữ T (1) */}
+              <rect x={railFlangeX} y={cabRailCenterY - 6.5} width="2.6" height="13" fill="#0f172a" />
+              <rect x={railStemX} y={cabRailCenterY - 1.6} width={railStemW} height="3.2" fill="#0f172a" />
+            </g>
+          );
+        })}
+
+        {/* Cabin (Wcar × Dcar) với ngõ cửa mở phía trước */}
+        {(() => {
+          const innerLeft = cabX + cabWallT;
+          const innerRight = cabX + cabW - cabWallT;
+          const innerTop = cabY + cabWallT;
+          const frontBottom = cabY + cabD;
+          const innerFront = frontBottom - cabFrontWallT;
+          const openLeft = Math.max(innerLeft + 4, doorX);
+          const openRight = Math.min(innerRight - 4, doorX + doorW);
+          const cabinPolygon = [
+            `${cabX},${cabY}`,
+            `${cabX + cabW},${cabY}`,
+            `${cabX + cabW},${frontBottom}`,
+            `${openRight},${frontBottom}`,
+            `${openRight},${innerFront}`,
+            `${innerRight},${innerFront}`,
+            `${innerRight},${innerTop}`,
+            `${innerLeft},${innerTop}`,
+            `${innerLeft},${innerFront}`,
+            `${openLeft},${innerFront}`,
+            `${openLeft},${frontBottom}`,
+            `${cabX},${frontBottom}`,
+          ].join(' ');
+          const wDimY = innerTop + (innerFront - innerTop) * 0.34;
+          const dDimX = innerLeft + (innerRight - innerLeft) * 0.8;
+          const dLabelY = innerTop + (innerFront - innerTop) * 0.56;
+
+          return (
+            <g>
+              <polygon points={cabinPolygon} fill="#ffffff" stroke="#0f172a" strokeWidth="1.35" />
+              {/* Tay vịn / gương vách sau cabin */}
+              <line
+                x1={innerLeft + 8}
+                y1={innerTop + 2.4}
+                x2={innerRight - 8}
+                y2={innerTop + 2.4}
+                stroke="#94a3b8"
+                strokeWidth="2.4"
+              />
+
+              {/* Kích thước Wcar bên trong Cabin */}
+              <line x1={innerLeft - 3} y1={wDimY} x2={innerRight + 3} y2={wDimY} stroke="#1e293b" strokeWidth="0.85" />
+              <line x1={innerLeft - 2.5} y1={wDimY + 2.5} x2={innerLeft + 2.5} y2={wDimY - 2.5} stroke="#0f172a" strokeWidth="1.1" />
+              <line x1={innerRight - 2.5} y1={wDimY + 2.5} x2={innerRight + 2.5} y2={wDimY - 2.5} stroke="#0f172a" strokeWidth="1.1" />
+              <text x={cabCenterX} y={wDimY - 4} textAnchor="middle" fontSize="9.2" fontWeight="700" fill="#0f172a">
+                Wcar {specs.cabinWidth}
+              </text>
+
+              {/* Kích thước Dcar bên trong Cabin */}
+              <line x1={dDimX} y1={innerTop - 3} x2={dDimX} y2={innerFront + 3} stroke="#1e293b" strokeWidth="0.85" />
+              <line x1={dDimX - 2.5} y1={innerTop + 2.5} x2={dDimX + 2.5} y2={innerTop - 2.5} stroke="#0f172a" strokeWidth="1.1" />
+              <line x1={dDimX - 2.5} y1={innerFront + 2.5} x2={dDimX + 2.5} y2={innerFront - 2.5} stroke="#0f172a" strokeWidth="1.1" />
+              <text
+                x={dDimX - 5}
+                y={dLabelY}
+                textAnchor="middle"
+                fontSize="9.2"
+                fontWeight="700"
+                fill="#0f172a"
+                transform={`rotate(-90 ${dDimX - 5} ${dLabelY})`}
+              >
+                Dcar {specs.cabinDepth}
+              </text>
+            </g>
+          );
+        })()}
+
+        {/* SILL CỬA CAR & SILL CỬA TẦNG */}
+        {[
+          { y: sillCarY, h: sillCarH, fullLabel: 'SILL CỬA CAR', shortLabel: 'SILL CAR' },
+          { y: sillLandingY, h: sillLandingH, fullLabel: 'SILL CỬA TẦNG', shortLabel: 'SILL TẦNG' },
+        ].map(({ y, h, fullLabel, shortLabel }) => {
+          const leafY = y + h * 0.16;
+          const leafH = Math.max(2.6, h * 0.24);
+          const coLeafW = doorW / 2;
+          const arrowY = y + h * 0.7;
+          const leftArrowTip = Math.max(doorX + 4, doorCenterX - doorW * 0.38);
+          const leftArrowTail = doorCenterX - doorW * 0.11;
+          const rightArrowTail = doorCenterX + doorW * 0.11;
+          const rightArrowTip = Math.min(doorX + doorW - 4, doorCenterX + doorW * 0.38);
+
+          // Căn chữ nằm gọn trong khoang trái [sillX, doorX] với cỡ chữ lớn dễ đọc
+          const leftPocketW = Math.max(0, doorX - sillX);
+          const useShortLabel = leftPocketW < 46;
+          const sillText = useShortLabel ? shortLabel : fullLabel;
+          const charFactor = useShortLabel ? 4.8 : 7.5;
+          const sillFontSize = Math.min(8.4, Math.max(5.2, (leftPocketW - 5) / charFactor));
+
+          return (
+            <g key={fullLabel}>
+              <rect x={sillX} y={y} width={sillW} height={h} fill="#ffffff" stroke="#334155" strokeWidth="0.95" />
+              {/* Kết cấu cánh cửa trên Sill */}
+              {input.doorType === 'co' ? (
+                <>
+                  {/* 2 cánh mở tim gặp nhau tại trục giữa (CO), mép ngoài thẳng hàng khung bao cửa */}
+                  <rect
+                    x={doorX}
+                    y={leafY}
+                    width={coLeafW}
+                    height={leafH}
+                    fill="#f1f5f9"
+                    stroke="#334155"
+                    strokeWidth="0.85"
+                  />
+                  <rect
+                    x={doorCenterX}
+                    y={leafY}
+                    width={coLeafW}
+                    height={leafH}
+                    fill="#f1f5f9"
+                    stroke="#334155"
+                    strokeWidth="0.85"
+                  />
+                  {/* Khe tiếp giáp 2 cánh tại tim cửa */}
+                  <line x1={doorCenterX} y1={leafY} x2={doorCenterX} y2={leafY + leafH} stroke="#0f172a" strokeWidth="1.2" />
+                  {/* Mũi tên mở tim 2 phía dưới mỗi cánh */}
+                  <polygon
+                    points={`${leftArrowTip},${arrowY} ${leftArrowTip + 4.5},${arrowY - 2.3} ${leftArrowTip + 4.5},${arrowY - 0.9} ${leftArrowTail},${arrowY - 0.9} ${leftArrowTail},${arrowY + 0.9} ${leftArrowTip + 4.5},${arrowY + 0.9} ${leftArrowTip + 4.5},${arrowY + 2.3}`}
+                    fill="#cbd5e1"
+                    stroke="#334155"
+                    strokeWidth="0.65"
+                  />
+                  <polygon
+                    points={`${rightArrowTip},${arrowY} ${rightArrowTip - 4.5},${arrowY - 2.3} ${rightArrowTip - 4.5},${arrowY - 0.9} ${rightArrowTail},${arrowY - 0.9} ${rightArrowTail},${arrowY + 0.9} ${rightArrowTip - 4.5},${arrowY + 0.9} ${rightArrowTip - 4.5},${arrowY + 2.3}`}
+                    fill="#cbd5e1"
+                    stroke="#334155"
+                    strokeWidth="0.65"
+                  />
+                </>
+              ) : (
+                <>
+                  {/* 2 cánh mở lùa (SO) xếp song song trên 2 rãnh */}
+                  <rect x={doorX} y={y + h * 0.14} width={doorW * 0.65} height={Math.max(2.2, h * 0.18)} fill="#f1f5f9" stroke="#334155" strokeWidth="0.8" />
+                  <rect x={doorX + doorW * 0.35} y={y + h * 0.36} width={doorW * 0.65} height={Math.max(2.2, h * 0.18)} fill="#e2e8f0" stroke="#334155" strokeWidth="0.8" />
+                  <polygon
+                    points={`${doorX + doorW - 7},${arrowY + 0.8} ${doorX + doorW - 11.5},${arrowY - 1.5} ${doorX + doorW - 11.5},${arrowY - 0.1} ${doorX + 10},${arrowY - 0.1} ${doorX + 10},${arrowY + 1.7} ${doorX + doorW - 11.5},${arrowY + 1.7} ${doorX + doorW - 11.5},${arrowY + 3.1}`}
+                    fill="#cbd5e1"
+                    stroke="#334155"
+                    strokeWidth="0.65"
+                  />
+                </>
+              )}
+              {leftPocketW >= 24 && (
+                <text
+                  x={sillX + 3.5}
+                  y={y + h / 2 + sillFontSize * 0.35}
+                  fontSize={sillFontSize}
+                  fontWeight="700"
+                  fill="#0f172a"
+                >
+                  {sillText}
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+        {/* Kích thước AH (Top) - Phủ bì với thang kính, Thông thủy với thang xây */}
+        {(() => {
+          const ahLeft = isGlass ? outerX : clearX;
+          const ahRight = isGlass ? outerX + outerW : clearX + clearW;
+          const ahDimY = outerY - 38;
+          return (
+            <g>
+              <line x1={ahLeft} y1={ahDimY - 6} x2={ahLeft} y2={isGlass ? outerY - 4 : clearY - 4} stroke="#64748b" strokeWidth="0.8" />
+              <line x1={ahRight} y1={ahDimY - 6} x2={ahRight} y2={isGlass ? outerY - 4 : clearY - 4} stroke="#64748b" strokeWidth="0.8" />
+              <line
+                x1={ahLeft + 2}
+                y1={ahDimY}
+                x2={ahRight - 2}
+                y2={ahDimY}
+                stroke="#1e293b"
+                strokeWidth="1"
+                markerStart="url(#arrowStart)"
+                markerEnd="url(#arrowEnd)"
+              />
+              <text x={planCenterX} y={ahDimY - 6} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#0f172a">
+                AH = {specs.outerWidth} mm{!isGlass ? ' (Thông thủy)' : ''}
+              </text>
+            </g>
+          );
+        })()}
+
+        {/* Kích thước BH (Right) - tự động dời ra ngoài nếu có chú thích bên phải */}
+        {(() => {
+          const bhTop = isGlass ? outerY : clearY;
+          const bhBottom = isGlass ? outerY + outerD : clearY + clearD;
+          const bhDimX = outerX + outerW + bhDimOffset;
+          return (
+            <g>
+              <line x1={isGlass ? outerX + outerW + 4 : clearX + clearW + 4} y1={bhTop} x2={bhDimX + 6} y2={bhTop} stroke="#64748b" strokeWidth="0.8" />
+              <line x1={isGlass ? outerX + outerW + 4 : clearX + clearW + 4} y1={bhBottom} x2={bhDimX + 6} y2={bhBottom} stroke="#64748b" strokeWidth="0.8" />
+              <line
+                x1={bhDimX}
+                y1={bhTop + 2}
+                x2={bhDimX}
+                y2={bhBottom - 2}
+                stroke="#1e293b"
+                strokeWidth="1"
+                markerStart="url(#arrowStart)"
+                markerEnd="url(#arrowEnd)"
+              />
+              <text
+                x={bhDimX + 13}
+                y={planCenterY}
+                textAnchor="middle"
+                fontSize="10.5"
+                fontWeight="700"
+                fill="#0f172a"
+                transform={`rotate(-90 ${bhDimX + 13} ${planCenterY})`}
+              >
+                BH = {specs.outerDepth} mm{!isGlass ? ' (Thông thủy)' : ''}
+              </text>
+            </g>
+          );
+        })()}
+
+        {/* Kích thước Cửa CO/SO & Hướng cửa vào thang máy (Bottom) */}
+        <line x1={doorX} y1={clearY + innerSpanD + 4} x2={doorX} y2={coDimY + 6} stroke="#64748b" strokeWidth="0.85" />
+        <line x1={doorX + doorW} y1={clearY + innerSpanD + 4} x2={doorX + doorW} y2={coDimY + 6} stroke="#64748b" strokeWidth="0.85" />
+        <line x1={doorX - 3} y1={coDimY} x2={doorX + doorW + 3} y2={coDimY} stroke="#1e293b" strokeWidth="1" />
+        <line x1={doorX - 3} y1={coDimY + 3} x2={doorX + 3} y2={coDimY - 3} stroke="#0f172a" strokeWidth="1.15" />
+        <line x1={doorX + doorW - 3} y1={coDimY + 3} x2={doorX + doorW + 3} y2={coDimY - 3} stroke="#0f172a" strokeWidth="1.15" />
+        <text x={doorCenterX} y={coDimY - 5} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#0f172a">
+          {input.doorType.toUpperCase()}={specs.doorWidth}x{specs.doorHeight}
         </text>
 
-        {/* Kích thước BH (Left) */}
-        <line x1={outerX - 36} y1={outerY} x2={outerX - 6} y2={outerY} stroke="#64748b" strokeWidth="0.8" />
-        <line x1={outerX - 36} y1={outerY + outerD} x2={outerX - 6} y2={outerY + outerD} stroke="#64748b" strokeWidth="0.8" />
-        <line
-          x1={outerX - 28}
-          y1={outerY + 2}
-          x2={outerX - 28}
-          y2={outerY + outerD - 2}
-          stroke="#1e293b"
-          strokeWidth="1"
-          markerStart="url(#arrowStart)"
-          markerEnd="url(#arrowEnd)"
+        {/* Mũi tên kép hướng cửa vào thang máy */}
+        <polyline
+          points={`${doorCenterX - 10},${coDimY + 19} ${doorCenterX},${coDimY + 13} ${doorCenterX + 10},${coDimY + 19}`}
+          fill="none"
+          stroke="#334155"
+          strokeWidth="1.2"
         />
-        <text
-          x={outerX - 36}
-          y={planCenterY}
-          textAnchor="middle"
-          fontSize="11"
-          fontWeight="700"
-          fill="#0f172a"
-          transform={`rotate(-90 ${outerX - 36} ${planCenterY})`}
-        >
-          BH = {specs.outerDepth} mm
+        <polyline
+          points={`${doorCenterX - 10},${coDimY + 23.5} ${doorCenterX},${coDimY + 17.5} ${doorCenterX + 10},${coDimY + 23.5}`}
+          fill="none"
+          stroke="#334155"
+          strokeWidth="1.2"
+        />
+        <text x={doorCenterX} y={coDimY + 36} textAnchor="middle" fontSize="9.6" fontWeight="600" fill="#334155">
+          Hướng cửa vào thang máy
         </text>
 
-        {/* Kích thước Cửa (Bottom) */}
-        <line x1={doorX} y1={outerY + outerD + 6} x2={doorX} y2={outerY + outerD + 30} stroke="#64748b" strokeWidth="0.8" />
-        <line x1={doorX + doorW} y1={outerY + outerD + 6} x2={doorX + doorW} y2={outerY + outerD + 30} stroke="#64748b" strokeWidth="0.8" />
-        <line
-          x1={doorX + 2}
-          y1={outerY + outerD + 22}
-          x2={doorX + doorW - 2}
-          y2={outerY + outerD + 22}
-          stroke="#1e293b"
-          strokeWidth="1"
-          markerStart="url(#arrowStart)"
-          markerEnd="url(#arrowEnd)"
-        />
-        <text x={planCenterX} y={outerY + outerD + 38} textAnchor="middle" fontSize="11" fontWeight="700" fill="#0f172a">
-          Cửa {input.doorType.toUpperCase()} {specs.doorWidth} × {specs.doorHeight} mm
-        </text>
+        {/* Các vòng tròn đánh số chú thích (1) - (6) */}
+        <g>
+          {/* (1) Ray dẫn hướng Cabin */}
+          <line x1={callout1X} y1={callout1Y} x2={railTargetX} y2={cabRailCenterY - 1} stroke="#64748b" strokeWidth="1" />
+          <circle cx={callout1X} cy={callout1Y} r="8.5" fill="#ffffff" stroke="#0f172a" strokeWidth="1" />
+          <text x={callout1X} y={callout1Y + 3.2} textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#0f172a">1</text>
+
+          {/* (2) Ray dẫn hướng Đối trọng */}
+          <line
+            x1={callout2X}
+            y1={callout2Y}
+            x2={!isSideCwt ? cwtRailLeftX : sideCwtCenterX}
+            y2={!isSideCwt ? cwtRailCenterY : sideTopCwtRailY}
+            stroke="#64748b"
+            strokeWidth="1"
+          />
+          <circle cx={callout2X} cy={callout2Y} r="8.5" fill="#ffffff" stroke="#0f172a" strokeWidth="1" />
+          <text x={callout2X} y={callout2Y + 3.2} textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#0f172a">2</text>
+
+          {/* (3) Bas đỡ ray (Bracket) */}
+          <line x1={callout3X} y1={callout3Y} x2={plateTargetX} y2={cabRailCenterY + 9.5} stroke="#64748b" strokeWidth="1" />
+          <circle cx={callout3X} cy={callout3Y} r="8.5" fill="#ffffff" stroke="#0f172a" strokeWidth="1" />
+          <text x={callout3X} y={callout3Y + 3.2} textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#0f172a">3</text>
+
+          {/* (4) Đối trọng */}
+          <circle cx={callout4X} cy={callout4Y} r="7.5" fill="#ffffff" stroke="#0f172a" strokeWidth="1" />
+          <text x={callout4X} y={callout4Y + 3} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#0f172a">4</text>
+
+          {/* (5) Khung bao cửa tầng */}
+          <line x1={callout5X} y1={callout5Y} x2={doorX - jambW * 0.5} y2={clearY + innerSpanD + jambH * 0.65} stroke="#64748b" strokeWidth="1" />
+          <circle cx={callout5X} cy={callout5Y} r="8.5" fill="#ffffff" stroke="#0f172a" strokeWidth="1" />
+          <text x={callout5X} y={callout5Y + 3.2} textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#0f172a">5</text>
+
+          {/* (6) Sill & Cửa tầng */}
+          <line
+            x1={callout6X}
+            y1={callout6Y}
+            x2={Math.min(sillX + sillW - 8, doorX + doorW + 18)}
+            y2={sillLandingY + sillLandingH / 2}
+            stroke="#64748b"
+            strokeWidth="1"
+          />
+          <circle cx={callout6X} cy={callout6Y} r="8.5" fill="#ffffff" stroke="#0f172a" strokeWidth="1" />
+          <text x={callout6X} y={callout6Y + 3.2} textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#0f172a">6</text>
+        </g>
+
+        {/* Bảng chú thích linh kiện (1) - (6) */}
+        <g transform="translate(56, 536)">
+          <text x="0" y="0" fontSize="9.5" fontWeight="700" fill="#0f172a" letterSpacing="0.3">
+            CHÚ THÍCH THIẾT BỊ MẶT BẰNG:
+          </text>
+          {planLegendItems.map(([num, text], idx) => {
+            const col = idx % 2;
+            const row = Math.floor(idx / 2);
+            const lx = col * 242;
+            const ly = 15 + row * 17;
+            return (
+              <g key={`legend-${num}`} transform={`translate(${lx}, ${ly})`}>
+                <circle cx="6.5" cy="-3" r="6.5" fill="#f8fafc" stroke="#334155" strokeWidth="0.9" />
+                <text x="6.5" y="0" textAnchor="middle" fontSize="7.8" fontWeight="700" fill="#0f172a">
+                  {num}
+                </text>
+                <text x="17" y="0" fontSize="9" fontWeight="500" fill="#334155">
+                  {text}
+                </text>
+              </g>
+            );
+          })}
+        </g>
 
         {/* Ghi chú Mặt bằng */}
-        <g transform="translate(68, 462)">
-          <text x="0" y="0" fontSize="9.5" fontWeight="700" fill="#334155">
+        <g transform="translate(56, 604)">
+          <text x="0" y="0" fontSize="9.4" fontWeight="700" fill="#334155">
             GHI CHÚ KẾT CẤU:
           </text>
-          <text x="0" y="16" fontSize="9.2" fill="#475569">
+          <text x="0" y="15" fontSize="9" fill="#475569">
             • {specs.structureSpec}
           </text>
-          <text x="0" y="32" fontSize="9.2" fill="#475569">
+          <text x="0" y="30" fontSize="9" fill="#475569">
             • Sai lệch chiều rộng từ trục đối xứng: +40 / -20 mm · Độ thẳng đứng: ≤ 10 mm
           </text>
         </g>
 
         {/* ================= 2. BẢNG ĐẶC TÍNH KỸ THUẬT CHUNG ================= */}
-        <g transform="translate(60, 526)">
-          <text x="230" y="0" textAnchor="middle" fontSize="14.5" fontWeight="700" fill="#0f172a" letterSpacing="0.5">
+        <g transform="translate(56, 658)">
+          <text x="235" y="0" textAnchor="middle" fontSize="14.5" fontWeight="700" fill="#0f172a" letterSpacing="0.5">
             BẢNG ĐẶC TÍNH KỸ THUẬT CHUNG
           </text>
-          <rect x="0" y="12" width="460" height={specRows.length * 33} fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" />
-          <line x1="178" y1="12" x2="178" y2={12 + specRows.length * 33} stroke="#94a3b8" strokeWidth="1" />
+          <rect x="0" y="12" width="470" height={specRows.length * 29} fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" />
+          <line x1="180" y1="12" x2="180" y2={12 + specRows.length * 29} stroke="#94a3b8" strokeWidth="1" />
           {specRows.map(([label, val], idx) => {
-            const rowY = 12 + idx * 33;
+            const rowY = 12 + idx * 29;
             return (
               <g key={label}>
-                {idx > 0 && <line x1="0" y1={rowY} x2="460" y2={rowY} stroke="#cbd5e1" strokeWidth="0.8" />}
-                <rect x="1" y={rowY + 1} width="176" height="31" fill={idx % 2 === 0 ? '#f8fafc' : '#ffffff'} />
-                <text x="10" y={rowY + 20} fontSize="10.8" fontWeight="600" fill="#334155">
+                {idx > 0 && <line x1="0" y1={rowY} x2="470" y2={rowY} stroke="#cbd5e1" strokeWidth="0.8" />}
+                <rect x="1" y={rowY + 1} width="178" height="27" fill={idx % 2 === 0 ? '#f8fafc' : '#ffffff'} />
+                <text x="10" y={rowY + 18} fontSize="10.6" fontWeight="600" fill="#334155">
                   {label}
                 </text>
-                <text x="188" y={rowY + 20} fontSize="10.8" fontWeight="700" fill="#0f172a">
+                <text x="190" y={rowY + 18} fontSize="10.6" fontWeight="700" fill="#0f172a">
                   {val}
                 </text>
               </g>
@@ -404,386 +1235,870 @@ export default function ElevatorDrawingSheet({
           })}
         </g>
 
-        {/* ================= 3. MẶT CẮT ĐỨNG / KẾT CẤU MẶT TRƯỚC ================= */}
-        {input.elevatorType === 'thang_kinh' ? (
-          <>
-            {/* 1. Hố PIT bê tông (đúng mẫu thangkinh.pdf: tường bao kép nét đứt + gờ bê tông dưới sàn Tầng 1) */}
-            <rect x={secX - 18} y={secBottomY - pitH} width={secWidth + 36} height={pitH + 12} fill="#f8fafc" stroke="none" />
-            {/* Viền ngoài tường hố PIT (nét đứt) */}
-            <polyline
-              points={`${secX - 18},${secBottomY - pitH} ${secX - 18},${secBottomY + 12} ${secX + secWidth + 18},${secBottomY + 12} ${secX + secWidth + 18},${secBottomY - pitH}`}
-              fill="none"
-              stroke="#334155"
-              strokeWidth="1"
-              strokeDasharray="5 4"
-            />
-            {/* Viền trong lòng hố PIT (nét đứt) */}
-            <polyline
-              points={`${secX - 4},${secBottomY - pitH} ${secX - 4},${secBottomY} ${secX + secWidth + 4},${secBottomY} ${secX + secWidth + 4},${secBottomY - pitH}`}
-              fill="none"
-              stroke="#334155"
-              strokeWidth="1"
-              strokeDasharray="5 4"
-            />
-            {/* 2 đường nét đứt gờ bê tông ngay dưới cốt Tầng 1 */}
-            <line x1={secX + 7} y1={secBottomY - pitH + 5} x2={secX + secWidth - 7} y2={secBottomY - pitH + 5} stroke="#475569" strokeWidth="0.9" strokeDasharray="4 3" />
-            <line x1={secX + 7} y1={secBottomY - pitH + 10} x2={secX + secWidth - 7} y2={secBottomY - pitH + 10} stroke="#475569" strokeWidth="0.9" strokeDasharray="4 3" />
+        {/* ================= 3. PHỐI CẢNH 3D HỐ THANG (THANG KÍNH & THANG XÂY) ================= */}
+        {(() => {
+          // Góc nhìn trục đo 3D (Isometric) chuẩn CAD:
+          // Mặt trước (cửa) nghiêng xuống-phải (u), mặt hông phải nghiêng lên-phải (v)
+          const flX = 696;
+          const ux = 88;
+          const uy = 17; // góc ~10.9°
+          const vx = 62;
+          const vy = -25; // góc ~-22°
+          const frontAngleDeg = (Math.atan2(uy, ux) * 180) / Math.PI;
+          const depthRatio = vy / vx;
+          const frontSlope = uy / ux;
 
-            {/* 2 cột thép V120 chấn: nét liền từ Tầng 1 lên đỉnh OH */}
-            <rect x={secX} y={secTopY} width="7" height={availableSecH - pitH} fill="#e2e8f0" stroke="#0f172a" strokeWidth="1.3" />
-            <rect x={secX + secWidth - 7} y={secTopY} width="7" height={availableSecH - pitH} fill="#e2e8f0" stroke="#0f172a" strokeWidth="1.3" />
+          const isoTopY = 148;
+          const isoBotY = 1044;
+          const availH = isoBotY - isoTopY;
 
-            {/* 2 cột thép V120 chấn bên trong hố PIT (nét đứt khuất sau thành PIT + bản mã chân cột) */}
-            <rect
-              x={secX}
-              y={secBottomY - pitH}
-              width="7"
-              height={pitH}
-              fill="#e2e8f0"
-              stroke="#0f172a"
-              strokeWidth="1.1"
-              strokeDasharray="4 3"
-            />
-            <rect
-              x={secX + secWidth - 7}
-              y={secBottomY - pitH}
-              width="7"
-              height={pitH}
-              fill="#e2e8f0"
-              stroke="#0f172a"
-              strokeWidth="1.1"
-              strokeDasharray="4 3"
-            />
-            {/* Bản mã chân cột ở đáy PIT */}
-            <rect x={secX - 2} y={secBottomY - 4} width="11" height="4" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
-            <rect x={secX + secWidth - 9} y={secBottomY - 4} width="11" height="4" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
+          // Chiều cao hố PIT & các khoang tầng (Tầng 1..stops + Khoang tầng cuối -> TUM + Phòng máy)
+          const pitPx = Math.max(64, Math.min(82, specs.pitDepth * secScale * 1.35));
+          const shaftAvailH = availH - pitPx;
 
-            {/* Khung đỉnh THÉP V120 & BỆ MÁY C200*4 (Sàn phòng máy) */}
-            <rect x={secX} y={secTopY} width={secWidth} height="6" fill="#cbd5e1" stroke="#0f172a" strokeWidth="1.2" />
-            <line
-              x1={secX - 58}
-              y1={bedY}
-              x2={secX + secWidth + 32}
-              y2={bedY}
-              stroke="#0f172a"
-              strokeWidth="1.1"
-              strokeDasharray="8 4 2 4"
-            />
-            <text x={secX - 62} y={bedY + 4} textAnchor="end" fontSize="9" fontWeight="700" fill="#285c9a">
-              Đặt máy
-            </text>
-            <rect x={secX} y={bedY - 4} width={secWidth} height="8" fill="#94a3b8" stroke="#0f172a" strokeWidth="1.2" />
+          type IsoBay = {
+            id: string;
+            floorLabel: string;
+            heightMm: number;
+            yBot: number;
+            yTop: number;
+            hPx: number;
+            isMachineRoom?: boolean;
+          };
 
-            {/* Kích thước Phòng máy (1200-1300) bên trái */}
-            <line x1={secX - 48} y1={secTopY} x2={secX - 48} y2={bedY} stroke="#1e293b" strokeWidth="0.9" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
-            <text x={secX - 52} y={(secTopY + bedY) / 2 + 3} textAnchor="end" fontSize="9.2" fontWeight="700" fill="#285c9a">
-              {machineRoomMm}
-            </text>
+          const totalShaftMm = rawTravel + lastFloorMm + machineRoomMm;
+          const rawBayH = [
+            ...normalizedFloors.map((h) => Math.max(46, (h / totalShaftMm) * shaftAvailH)),
+            Math.max(46, (lastFloorMm / totalShaftMm) * shaftAvailH),
+            Math.max(44, (machineRoomMm / totalShaftMm) * shaftAvailH),
+          ];
+          const rawSum = rawBayH.reduce((a, b) => a + b, 0);
+          const bayScale = shaftAvailH / rawSum;
 
-            {/* Khoang Tầng cuối (từ Tầng N lên đến Bệ máy: 3300mm) */}
-            {(() => {
-              const topFloorH = ohBottomY - bedY;
-              const lintelRatio = Math.min(0.74, 2300 / lastFloorMm);
-              const lintelY = ohBottomY - topFloorH * lintelRatio;
+          const bays: IsoBay[] = [];
+          let curY = isoBotY - pitPx;
+          for (let i = 0; i < normalizedFloors.length; i++) {
+            const hPx = rawBayH[i] * bayScale;
+            const yTop = curY - hPx;
+            bays.push({
+              id: `bay-${i + 1}`,
+              floorLabel: `TẦNG ${i + 1}`,
+              heightMm: normalizedFloors[i],
+              yBot: curY,
+              yTop,
+              hPx,
+            });
+            curY = yTop;
+          }
+          // Khoang tầng trên cùng (từ TẦNG stops lên TUM / Mái tầng trên cùng)
+          const topBayH = rawBayH[normalizedFloors.length] * bayScale;
+          bays.push({
+            id: `bay-${specs.stops}`,
+            floorLabel: `TẦNG ${specs.stops}`,
+            heightMm: lastFloorMm,
+            yBot: curY,
+            yTop: curY - topBayH,
+            hPx: topBayH,
+          });
+          curY -= topBayH;
+
+          // Khoang phòng máy (từ TUM lên nóc khung / Tầng tum)
+          const mrBayH = rawBayH[normalizedFloors.length + 1] * bayScale;
+          bays.push({
+            id: 'bay-tum',
+            floorLabel: isGlass ? 'TUM' : 'MÁI',
+            heightMm: machineRoomMm,
+            yBot: curY,
+            yTop: curY - mrBayH,
+            hPx: mrBayH,
+            isMachineRoom: true,
+          });
+
+          const ptFL = (y: number): [number, number] => [flX, y];
+          const ptFR = (y: number): [number, number] => [flX + ux, y + uy];
+          const ptBL = (y: number): [number, number] => [flX + vx, y + vy];
+          const ptBR = (y: number): [number, number] => [flX + ux + vx, y + uy + vy];
+          const ptsStr = (pts: [number, number][]) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+
+          // Độ dày cột & dầm (thang xây cột BTCT hơi dày hơn thanh thép V120 một chút)
+          const colF = isGlass ? 6.2 : 7.4;
+          const colFuY = colF * frontSlope;
+          const colR = isGlass ? 5.4 : 6.4;
+          const colRvY = colR * depthRatio;
+          const beamH = isGlass ? 5.8 : 6.4;
+
+          const renderCornerColumn = (
+            x: number,
+            yTop: number,
+            yBot: number,
+            kind: 'FL' | 'FR' | 'BL' | 'BR',
+            key: string
+          ) => {
+            if (kind === 'FR') {
               return (
-                <g>
-                  {renderLandingDoorFrame(ohBottomY, lintelY)}
-                  <rect x={secX + 7} y={lintelY - 2.5} width={secWidth - 14} height="5" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
-                  <line
-                    x1={secX + 7}
-                    y1={(ohBottomY + lintelY) / 2}
-                    x2={secX + secWidth - 7}
-                    y2={(ohBottomY + lintelY) / 2}
-                    stroke="#64748b"
-                    strokeWidth="0.9"
-                    strokeDasharray="4 3"
-                  />
-                  {/* Kích thước 2300mm cửa tầng cuối */}
-                  <line x1={secX - 18} y1={lintelY} x2={secX - 18} y2={ohBottomY} stroke="#475569" strokeWidth="0.8" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
-                  <text x={secX - 22} y={(lintelY + ohBottomY) / 2 + 3} textAnchor="end" fontSize="8.2" fontWeight="600" fill="#475569">
-                    2300
-                  </text>
-                  {/* Kích thước chiều cao Tầng cuối (3300mm) */}
-                  <line x1={secX - 48} y1={bedY} x2={secX - 48} y2={ohBottomY} stroke="#1e293b" strokeWidth="0.9" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
-                  <text x={secX - 52} y={(bedY + ohBottomY) / 2 + 3} textAnchor="end" fontSize="9.2" fontWeight="700" fill="#0f172a">
-                    {lastFloorMm}
-                  </text>
-                </g>
-              );
-            })()}
-
-            {/* Các tầng: cách nhau bằng nét đứt, dầm C120*40 tại cửa (2300mm) */}
-            {floorRects.map((f, idx) => {
-              const lintelRatio = Math.min(0.74, 2300 / f.heightMm);
-              const lintelY = f.yBottom - f.hPx * lintelRatio;
-              const isGround = idx === 0;
-              return (
-                <g key={f.index}>
-                  {/* Đường sàn tầng: Tầng 1 nét liền (cốt 0.000), các tầng trên nét đứt */}
-                  <line
-                    x1={secX - 58}
-                    y1={f.yBottom}
-                    x2={secX + secWidth + 32}
-                    y2={f.yBottom}
+                <g key={key}>
+                  <polygon
+                    points={ptsStr([
+                      [x - colF, yTop - colFuY],
+                      [x, yTop],
+                      [x, yBot],
+                      [x - colF, yBot - colFuY],
+                    ])}
+                    fill="#ffffff"
                     stroke="#0f172a"
-                    strokeWidth={isGround ? '1.6' : '1.1'}
-                    strokeDasharray={isGround ? undefined : '8 4 2 4'}
+                    strokeWidth="0.95"
                   />
-                  <text x={secX - 62} y={f.yBottom + 4} textAnchor="end" fontSize="9.5" fontWeight="700" fill="#0f172a">
-                    {f.label}
-                  </text>
-
-                  {/* Khung cửa tầng */}
-                  {renderLandingDoorFrame(f.yBottom, lintelY)}
-
-                  {/* Dầm sàn THÉP C120*40 */}
-                  <rect x={secX + 7} y={f.yBottom - 4} width={secWidth - 14} height="5" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
-
-                  {/* Dầm lanh tô cửa 2300mm THÉP C120*40 */}
-                  <rect x={secX + 7} y={lintelY - 2.5} width={secWidth - 14} height="5" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
-
-                  {/* Giằng giữa tầng nét đứt */}
-                  <line
-                    x1={secX + 7}
-                    y1={(f.yBottom + lintelY) / 2}
-                    x2={secX + secWidth - 7}
-                    y2={(f.yBottom + lintelY) / 2}
-                    stroke="#64748b"
-                    strokeWidth="0.9"
-                    strokeDasharray="4 3"
+                  <polygon
+                    points={ptsStr([
+                      [x, yTop],
+                      [x + colR, yTop + colRvY],
+                      [x + colR, yBot + colRvY],
+                      [x, yBot],
+                    ])}
+                    fill="#f8fafc"
+                    stroke="#0f172a"
+                    strokeWidth="0.95"
                   />
-
-                  {/* Kích thước 2300mm cửa tầng (bên trái gần cột) */}
-                  <line x1={secX - 18} y1={lintelY} x2={secX - 18} y2={f.yBottom} stroke="#475569" strokeWidth="0.8" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
-                  <text x={secX - 22} y={(lintelY + f.yBottom) / 2 + 3} textAnchor="end" fontSize="8.2" fontWeight="600" fill="#475569">
-                    2300
-                  </text>
-
-                  {/* Chiều cao tầng (bên trái ngoài cùng) */}
-                  <line x1={secX - 48} y1={f.yTop} x2={secX - 48} y2={f.yBottom} stroke="#1e293b" strokeWidth="0.9" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
-                  <text x={secX - 52} y={(f.yTop + f.yBottom) / 2 + 3} textAnchor="end" fontSize="9.2" fontWeight="700" fill="#0f172a">
-                    {f.heightMm}
-                  </text>
                 </g>
               );
-            })}
+            }
+            if (kind === 'FL') {
+              return (
+                <g key={key}>
+                  <polygon
+                    points={ptsStr([
+                      [x, yTop],
+                      [x + colF, yTop + colFuY],
+                      [x + colF, yBot + colFuY],
+                      [x, yBot],
+                    ])}
+                    fill="#ffffff"
+                    stroke="#0f172a"
+                    strokeWidth="0.95"
+                  />
+                  <polygon
+                    points={ptsStr([
+                      [x + colF, yTop + colFuY],
+                      [x + colF + colR * 0.7, yTop + colFuY + colRvY * 0.7],
+                      [x + colF + colR * 0.7, yBot + colFuY + colRvY * 0.7],
+                      [x + colF, yBot + colFuY],
+                    ])}
+                    fill="#f1f5f9"
+                    stroke="#334155"
+                    strokeWidth="0.75"
+                  />
+                </g>
+              );
+            }
+            if (kind === 'BR') {
+              return (
+                <g key={key}>
+                  <polygon
+                    points={ptsStr([
+                      [x - colR, yTop - colRvY],
+                      [x, yTop],
+                      [x, yBot],
+                      [x - colR, yBot - colRvY],
+                    ])}
+                    fill="#f8fafc"
+                    stroke="#0f172a"
+                    strokeWidth="0.95"
+                  />
+                  <polygon
+                    points={ptsStr([
+                      [x - colR - colF * 0.7, yTop - colRvY - colFuY * 0.7],
+                      [x - colR, yTop - colRvY],
+                      [x - colR, yBot - colRvY],
+                      [x - colR - colF * 0.7, yBot - colRvY - colFuY * 0.7],
+                    ])}
+                    fill="#f1f5f9"
+                    stroke="#334155"
+                    strokeWidth="0.75"
+                  />
+                </g>
+              );
+            }
+            return (
+              <g key={key}>
+                <polygon
+                  points={ptsStr([
+                    [x, yTop],
+                    [x + colF * 0.75, yTop + colFuY * 0.75],
+                    [x + colF * 0.75, yBot + colFuY * 0.75],
+                    [x, yBot],
+                  ])}
+                  fill="#f8fafc"
+                  stroke="#334155"
+                  strokeWidth="0.85"
+                />
+                <polygon
+                  points={ptsStr([
+                    [x - colR * 0.65, yTop - colRvY * 0.65],
+                    [x, yTop],
+                    [x, yBot],
+                    [x - colR * 0.65, yBot - colRvY * 0.65],
+                  ])}
+                  fill="#f1f5f9"
+                  stroke="#334155"
+                  strokeWidth="0.8"
+                />
+              </g>
+            );
+          };
 
-            {/* Tầng cuối (Stop trên cùng) - nét đứt */}
-            <line
-              x1={secX - 58}
-              y1={ohBottomY}
-              x2={secX + secWidth + 32}
-              y2={ohBottomY}
-              stroke="#0f172a"
-              strokeWidth="1.1"
-              strokeDasharray="8 4 2 4"
-            />
-            <text x={secX - 62} y={ohBottomY + 4} textAnchor="end" fontSize="9.5" fontWeight="700" fill="#0f172a">
-              Tầng {specs.stops}
-            </text>
-            <rect x={secX + 7} y={ohBottomY - 4} width={secWidth - 14} height="5" fill="#cbd5e1" stroke="#0f172a" strokeWidth="0.9" />
+          const renderBeam = (
+            p1: [number, number],
+            p2: [number, number],
+            key: string,
+            fill = '#ffffff',
+            showTopEdge = false
+          ) => {
+            const [x1, y1] = p1;
+            const [x2, y2] = p2;
+            return (
+              <g key={key}>
+                {showTopEdge && (
+                  <polygon
+                    points={ptsStr([
+                      [x1, y1],
+                      [x2, y2],
+                      [x2 + colR * 0.75, y2 + colRvY * 0.75],
+                      [x1 + colR * 0.75, y1 + colRvY * 0.75],
+                    ])}
+                    fill="#f8fafc"
+                    stroke="#334155"
+                    strokeWidth="0.75"
+                  />
+                )}
+                <polygon
+                  points={ptsStr([
+                    [x1, y1],
+                    [x2, y2],
+                    [x2, y2 + beamH],
+                    [x1, y1 + beamH],
+                  ])}
+                  fill={fill}
+                  stroke="#0f172a"
+                  strokeWidth="0.9"
+                />
+              </g>
+            );
+          };
 
-            {/* Kích thước PIT bên trái (gạch chéo CAD 45° giống thangkinh.pdf) */}
-            <line x1={secX - 38} y1={secBottomY} x2={secX - 4} y2={secBottomY} stroke="#64748b" strokeWidth="0.8" />
-            <line x1={secX - 32} y1={secBottomY - pitH} x2={secX - 32} y2={secBottomY} stroke="#0f172a" strokeWidth="0.9" />
-            <line x1={secX - 35} y1={secBottomY - pitH + 3} x2={secX - 29} y2={secBottomY - pitH - 3} stroke="#0f172a" strokeWidth="1" />
-            <line x1={secX - 35} y1={secBottomY + 3} x2={secX - 29} y2={secBottomY - 3} stroke="#0f172a" strokeWidth="1" />
-            <text
-              x={secX - 37}
-              y={secBottomY - pitH / 2}
-              textAnchor="middle"
-              fontSize="9.2"
-              fontWeight="700"
-              fill="#0f172a"
-              transform={`rotate(-90 ${secX - 37} ${secBottomY - pitH / 2})`}
-            >
-              {specs.pitDepth}
-            </text>
+          const renderLandingSlab = (y: number, label: string, key: string) => {
+            const outRatio = 0.62;
+            const dxOut = -vx * outRatio;
+            const dyOut = -vy * outRatio;
+            const fl = ptFL(y);
+            const fr = ptFR(y);
+            const flOut: [number, number] = [fl[0] + dxOut, fl[1] + dyOut];
+            const frOut: [number, number] = [fr[0] + dxOut, fr[1] + dyOut];
+            const slabT = 4.5;
+            const cx = (fl[0] + fr[0] + flOut[0] + frOut[0]) / 4;
+            const cy = (fl[1] + fr[1] + flOut[1] + frOut[1]) / 4 + 3;
 
-            {/* Kích thước AH ở đáy hố PIT (gạch chéo CAD 45°) */}
-            <line x1={secX} y1={secBottomY + 12} x2={secX} y2={secBottomY + 30} stroke="#64748b" strokeWidth="0.8" />
-            <line x1={secX + secWidth} y1={secBottomY + 12} x2={secX + secWidth} y2={secBottomY + 30} stroke="#64748b" strokeWidth="0.8" />
-            <line x1={secX} y1={secBottomY + 24} x2={secX + secWidth} y2={secBottomY + 24} stroke="#0f172a" strokeWidth="0.9" />
-            <line x1={secX - 3} y1={secBottomY + 27} x2={secX + 3} y2={secBottomY + 21} stroke="#0f172a" strokeWidth="1" />
-            <line x1={secX + secWidth - 3} y1={secBottomY + 27} x2={secX + secWidth + 3} y2={secBottomY + 21} stroke="#0f172a" strokeWidth="1" />
-            <text x={secX + secWidth / 2} y={secBottomY + 36} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#0f172a">
-              {specs.outerWidth}
-            </text>
+            return (
+              <g key={key}>
+                <polygon
+                  points={ptsStr([flOut, frOut, fr, fl])}
+                  fill="#ffffff"
+                  stroke="#0f172a"
+                  strokeWidth="1.05"
+                />
+                <polygon
+                  points={ptsStr([
+                    flOut,
+                    frOut,
+                    [frOut[0], frOut[1] + slabT],
+                    [flOut[0], flOut[1] + slabT],
+                  ])}
+                  fill="#f8fafc"
+                  stroke="#0f172a"
+                  strokeWidth="0.95"
+                />
+                <polygon
+                  points={ptsStr([
+                    frOut,
+                    fr,
+                    [fr[0], fr[1] + slabT],
+                    [frOut[0], frOut[1] + slabT],
+                  ])}
+                  fill="#e2e8f0"
+                  stroke="#0f172a"
+                  strokeWidth="0.95"
+                />
+                {isGlass && (
+                  <text
+                    x={cx}
+                    y={cy}
+                    textAnchor="middle"
+                    fontSize="8.8"
+                    fontWeight="700"
+                    fill="#0f172a"
+                    transform={`rotate(${frontAngleDeg.toFixed(2)} ${cx} ${cy})`}
+                  >
+                    {label}
+                  </text>
+                )}
+              </g>
+            );
+          };
 
-            {/* Chú thích vật liệu thép bên phải (Đúng kiểu đường kéo CAD trong bản vẽ mẫu) */}
-            <g fontSize="8.8" fontWeight="700" fill="#0f172a">
-              {/* 1. THÉP V120 (thanh đỉnh: kéo xuống rồi rẽ phải) */}
-              <polyline
-                points={`${secX + secWidth / 2},${secTopY + 3} ${secX + secWidth / 2},${secTopY + 18} ${secX + secWidth + 24},${secTopY + 18}`}
-                fill="none"
-                stroke="#334155"
-                strokeWidth="0.9"
-              />
-              <text x={secX + secWidth + 28} y={secTopY + 21}>THÉP V120</text>
+          // Chú thích cao độ kiến trúc bên trái cho Thang xây (Tầng tum, Mái tầng trên cùng, Sàn tầng...)
+          const renderDatumCallout = (targetX: number, targetY: number, label: string, key: string) => {
+            const dotX = 562;
+            const lineY = targetY;
+            return (
+              <g key={key}>
+                <line x1={dotX} y1={lineY} x2={targetX} y2={lineY} stroke="#0f172a" strokeWidth="0.85" />
+                <circle cx={dotX} cy={lineY} r="4.8" fill="#ffffff" stroke="#0f172a" strokeWidth="0.9" />
+                <path d={`M ${dotX} ${lineY} L ${dotX} ${lineY - 4.8} A 4.8 4.8 0 0 1 ${dotX + 4.8} ${lineY} Z`} fill="#0f172a" />
+                <path d={`M ${dotX} ${lineY} L ${dotX} ${lineY + 4.8} A 4.8 4.8 0 0 1 ${dotX - 4.8} ${lineY} Z`} fill="#0f172a" />
+                <text x={dotX + 9} y={lineY - 3.5} fontSize="8.3" fontWeight="700" fill="#0f172a">
+                  {label}
+                </text>
+              </g>
+            );
+          };
 
-              {/* 2. BỆ MÁY C200*4 (kéo lên rồi rẽ phải) */}
-              <polyline
-                points={`${secX + secWidth / 2},${bedY} ${secX + secWidth / 2},${bedY - 16} ${secX + secWidth + 24},${bedY - 16}`}
-                fill="none"
-                stroke="#334155"
-                strokeWidth="0.9"
-              />
-              <text x={secX + secWidth + 28} y={bedY - 13}>BỆ MÁY C200*4</text>
+          // Hố PIT 3D bên dưới Tầng 1
+          const pitTopY = isoBotY - pitPx;
+          const pitBotY = isoBotY;
+          const flPT = ptFL(pitTopY);
+          const frPT = ptFR(pitTopY);
+          const brPT = ptBR(pitTopY);
+          const blPT = ptBL(pitTopY);
+          const flPB = ptFL(pitBotY);
+          const frPB = ptFR(pitBotY);
+          const brPB = ptBR(pitBotY);
 
-              {/* Tầng cuối: THÉP C120*40 / GIẰNG GIỮA TẦNG & THÉP V120 CHẤN */}
+          const pitFrontCX = (flPT[0] + frPT[0] + flPB[0] + frPB[0]) / 4;
+          const pitSlabDrop = -vy * 0.62 + 4.5;
+          const pitFrontCY = (flPT[1] + frPT[1]) / 2 + pitSlabDrop + (pitPx - pitSlabDrop) * 0.56 + 3;
+
+          const extDx1 = 34;
+          const extDx2 = 72;
+          const extDx3 = 110;
+          const brDimPt = (y: number, dx: number): [number, number] => {
+            const [bx, by] = ptBR(y);
+            return [bx + dx, by + dx * frontSlope];
+          };
+
+          const topRoofY = bays[bays.length - 1].yTop;
+          const tumFloorY = bays[bays.length - 1].yBot;
+          const topStopFloorY = bays[bays.length - 2].yBot;
+
+          return (
+            <g>
+              {/* 1. HỐ PIT 3D */}
+              <g>
+                <polygon
+                  points={ptsStr([flPT, blPT, brPT, frPT])}
+                  fill="#f8fafc"
+                  stroke="#334155"
+                  strokeWidth="0.9"
+                />
+                <line
+                  x1={blPT[0]}
+                  y1={blPT[1]}
+                  x2={blPT[0]}
+                  y2={blPT[1] + pitPx * 0.55}
+                  stroke="#334155"
+                  strokeWidth="0.9"
+                />
+                <polygon
+                  points={ptsStr([flPT, frPT, frPB, flPB])}
+                  fill="#ffffff"
+                  stroke="#0f172a"
+                  strokeWidth="1.2"
+                />
+                <polygon
+                  points={ptsStr([frPT, brPT, brPB, frPB])}
+                  fill={isGlass ? '#f8fafc' : 'url(#isoBrickRight)'}
+                  stroke="#0f172a"
+                  strokeWidth="1.2"
+                />
+                {/* Nếu là thang xây: viền cột BTCT hai bên mặt hông hố PIT */}
+                {!isGlass && (
+                  <>
+                    <polygon
+                      points={ptsStr([
+                        frPT,
+                        [frPT[0] + colR, frPT[1] + colRvY],
+                        [frPB[0] + colR, frPB[1] + colRvY],
+                        frPB,
+                      ])}
+                      fill="#f8fafc"
+                      stroke="#0f172a"
+                      strokeWidth="0.95"
+                    />
+                    <polygon
+                      points={ptsStr([
+                        [brPT[0] - colR, brPT[1] - colRvY],
+                        brPT,
+                        brPB,
+                        [brPB[0] - colR, brPB[1] - colRvY],
+                      ])}
+                      fill="#f8fafc"
+                      stroke="#0f172a"
+                      strokeWidth="0.95"
+                    />
+                  </>
+                )}
+                <text
+                  x={pitFrontCX}
+                  y={pitFrontCY}
+                  textAnchor="middle"
+                  fontSize="9.8"
+                  fontWeight="700"
+                  fill="#0f172a"
+                  transform={`rotate(${frontAngleDeg.toFixed(2)} ${pitFrontCX} ${pitFrontCY})`}
+                >
+                  Hố PIT
+                </text>
+
+                {/* Kích thước PIT bên phải dưới H1 */}
+                {(() => {
+                  const pTopR = brDimPt(pitTopY, extDx1);
+                  const pBotR = brDimPt(pitBotY, extDx1);
+                  const tx = pTopR[0] + 10;
+                  const ty = (pTopR[1] + pBotR[1]) / 2;
+                  return (
+                    <g>
+                      <line x1={brPB[0]} y1={brPB[1]} x2={pBotR[0] + 5} y2={pBotR[1]} stroke="#94a3b8" strokeWidth="0.65" />
+                      <line x1={pTopR[0]} y1={pTopR[1]} x2={pBotR[0]} y2={pBotR[1]} stroke="#0f172a" strokeWidth="0.85" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
+                      <text x={tx} y={ty} textAnchor="middle" fontSize="8.3" fontWeight="700" fill="#0f172a" transform={`rotate(-90 ${tx} ${ty})`}>
+                        PIT {specs.pitDepth}
+                      </text>
+                    </g>
+                  );
+                })()}
+
+                {/* Kích thước bề rộng AH ở đáy Hố PIT */}
+                {(() => {
+                  const dyDim = 18;
+                  const x1 = flPB[0];
+                  const y1 = flPB[1] + dyDim;
+                  const x2 = frPB[0];
+                  const y2 = frPB[1] + dyDim;
+                  const mx = (x1 + x2) / 2;
+                  const my = (y1 + y2) / 2 + 11;
+                  return (
+                    <g>
+                      <line x1={flPB[0]} y1={flPB[1] + 2} x2={x1} y2={y1 + 4} stroke="#64748b" strokeWidth="0.7" />
+                      <line x1={frPB[0]} y1={frPB[1] + 2} x2={x2} y2={y2 + 4} stroke="#64748b" strokeWidth="0.7" />
+                      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#0f172a" strokeWidth="0.85" />
+                      <line x1={x1 - 2.5} y1={y1 + 2.5} x2={x1 + 2.5} y2={y1 - 2.5} stroke="#0f172a" strokeWidth="1" />
+                      <line x1={x2 - 2.5} y1={y2 + 2.5} x2={x2 + 2.5} y2={y2 - 2.5} stroke="#0f172a" strokeWidth="1" />
+                      <text
+                        x={mx}
+                        y={my}
+                        textAnchor="middle"
+                        fontSize="9"
+                        fontWeight="700"
+                        fill="#0f172a"
+                        transform={`rotate(${frontAngleDeg.toFixed(2)} ${mx} ${my})`}
+                      >
+                        {specs.outerWidth}
+                      </text>
+                    </g>
+                  );
+                })()}
+              </g>
+
+              {/* 2. TỪNG KHOANG TẦNG TỪ DƯỚI LÊN TRÊN */}
+              {bays.map((bay, idx) => {
+                const flT = ptFL(bay.yTop);
+                const frT = ptFR(bay.yTop);
+                const blT = ptBL(bay.yTop);
+                const brT = ptBR(bay.yTop);
+                const flB = ptFL(bay.yBot);
+                const frB = ptFR(bay.yBot);
+                const blB = ptBL(bay.yBot);
+                const brB = ptBR(bay.yBot);
+
+                const yMid = (bay.yBot + bay.yTop) / 2;
+                const lintelRatio = Math.min(0.74, 2300 / bay.heightMm);
+                const yLintel = bay.yBot - bay.hPx * lintelRatio;
+
+                const flM = ptFL(yMid);
+                const frM = ptFR(yMid);
+                const blM = ptBL(yMid);
+                const brM = ptBR(yMid);
+                const flL = ptFL(yLintel);
+                const frL = ptFR(yLintel);
+
+                const showDetailedLabels = bay.hPx >= 46;
+
+                return (
+                  <g key={bay.id}>
+                    {/* A. Nếu là thang xây: vẽ tường gạch mặt trong phía sau & trái để thấy chiều sâu hố xây qua cửa */}
+                    {!isGlass && (
+                      <>
+                        <polygon
+                          points={ptsStr([blT, brT, brB, blB])}
+                          fill="url(#isoBrickFront)"
+                          stroke="#475569"
+                          strokeWidth="0.7"
+                        />
+                        <polygon
+                          points={ptsStr([flT, blT, blB, flB])}
+                          fill="url(#isoBrickRight)"
+                          stroke="#475569"
+                          strokeWidth="0.7"
+                        />
+                      </>
+                    )}
+
+                    {/* B. Cột sau trái BL */}
+                    {renderCornerColumn(blT[0], blT[1], blB[1], 'BL', `${bay.id}-col-bl`)}
+
+                    {/* C. Hệ dầm ngang phía sau & trái */}
+                    {renderBeam(blT, brT, `${bay.id}-top-back`, '#f8fafc', true)}
+                    {renderBeam(flT, blT, `${bay.id}-top-left`, '#f8fafc', true)}
+                    {!bay.isMachineRoom && (
+                      <>
+                        {renderBeam(blM, brM, `${bay.id}-mid-back`, '#f8fafc', true)}
+                        {renderBeam(flM, blM, `${bay.id}-mid-left`, '#f8fafc', true)}
+                      </>
+                    )}
+                    {idx === 0 && (
+                      <>
+                        {renderBeam(blB, brB, `${bay.id}-bot-back`, '#f8fafc', true)}
+                        {renderBeam(flB, blB, `${bay.id}-bot-left`, '#f8fafc', true)}
+                      </>
+                    )}
+
+                    {/* D. Nếu là thang xây: sàn phòng máy (TUM) kèm lỗ kỹ thuật kéo cáp */}
+                    {!isGlass && bay.isMachineRoom && (
+                      <g>
+                        <polygon
+                          points={ptsStr([flB, frB, brB, blB])}
+                          fill="#f8fafc"
+                          stroke="#0f172a"
+                          strokeWidth="0.95"
+                        />
+                        {/* Lỗ kỹ thuật ở giữa sàn phòng máy */}
+                        {(() => {
+                          const holePts: [number, number][] = [
+                            [flB[0] + ux * 0.34 + vx * 0.34, flB[1] + uy * 0.34 + vy * 0.34],
+                            [flB[0] + ux * 0.68 + vx * 0.34, flB[1] + uy * 0.68 + vy * 0.34],
+                            [flB[0] + ux * 0.68 + vx * 0.66, flB[1] + uy * 0.68 + vy * 0.66],
+                            [flB[0] + ux * 0.34 + vx * 0.66, flB[1] + uy * 0.34 + vy * 0.66],
+                          ];
+                          return (
+                            <polygon
+                              points={ptsStr(holePts)}
+                              fill="#ffffff"
+                              stroke="#0f172a"
+                              strokeWidth="0.9"
+                            />
+                          );
+                        })()}
+                      </g>
+                    )}
+
+                    {/* E. Tường gạch mặt hông phải (thang xây) trước khi vẽ cột/dầm phải */}
+                    {!isGlass && (
+                      <polygon
+                        points={ptsStr([frT, brT, brB, frB])}
+                        fill="url(#isoBrickRight)"
+                        stroke="#0f172a"
+                        strokeWidth="0.9"
+                      />
+                    )}
+
+                    {/* F. Cột sau phải BR & dầm ngang mặt hông phải */}
+                    {renderCornerColumn(brT[0], brT[1], brB[1], 'BR', `${bay.id}-col-br`)}
+                    {renderBeam(frT, brT, `${bay.id}-top-right`, '#f8fafc', true)}
+                    {!bay.isMachineRoom && renderBeam(frM, brM, `${bay.id}-mid-right`, '#f8fafc', true)}
+                    {idx === 0 && renderBeam(frB, brB, `${bay.id}-bot-right`, '#f8fafc', true)}
+
+                    {/* G. Nếu là thang xây: mảng tường gạch mặt trước phía trên lanh tô cửa / quanh ô cửa sổ phòng máy */}
+                    {!isGlass && !bay.isMachineRoom && (
+                      <polygon
+                        points={ptsStr([flT, frT, frL, flL])}
+                        fill="url(#isoBrickFront)"
+                        stroke="#0f172a"
+                        strokeWidth="0.9"
+                      />
+                    )}
+                    {!isGlass && bay.isMachineRoom && (
+                      (() => {
+                        // Mặt trước phòng máy: tường gạch bao quanh ô thoáng chữ nhật (giống ảnh mẫu, gọn sạch)
+                        const winL = 0.16;
+                        const winR = 0.84;
+                        const winTopRatio = 0.24;
+                        const winBotRatio = 0.78;
+                        const yWinTop = (ratio: number) => bay.yTop + (bay.yBot - bay.yTop) * ratio;
+                        const wt = yWinTop(winTopRatio);
+                        const wb = yWinTop(winBotRatio);
+                        const p1: [number, number] = [flT[0] + ux * winL, wt + uy * winL];
+                        const p2: [number, number] = [flT[0] + ux * winR, wt + uy * winR];
+                        const p3: [number, number] = [flT[0] + ux * winR, wb + uy * winR];
+                        const p4: [number, number] = [flT[0] + ux * winL, wb + uy * winL];
+                        const apronTopL: [number, number] = [flT[0], wb];
+                        const apronTopR: [number, number] = [frT[0], wb + uy];
+                        const lintelBotL: [number, number] = [flT[0], wt];
+                        const lintelBotR: [number, number] = [frT[0], wt + uy];
+                        return (
+                          <g>
+                            {/* Phần gạch phía dưới ô thoáng */}
+                            <polygon points={ptsStr([apronTopL, apronTopR, frB, flB])} fill="url(#isoBrickFront)" stroke="#0f172a" strokeWidth="0.85" />
+                            {/* Phần gạch phía trên ô thoáng */}
+                            <polygon points={ptsStr([flT, frT, lintelBotR, lintelBotL])} fill="url(#isoBrickFront)" stroke="#0f172a" strokeWidth="0.85" />
+                            {/* Trụ gạch trái & phải ô thoáng */}
+                            <polygon points={ptsStr([lintelBotL, p1, p4, apronTopL])} fill="url(#isoBrickFront)" stroke="#0f172a" strokeWidth="0.85" />
+                            <polygon points={ptsStr([p2, lintelBotR, apronTopR, p3])} fill="url(#isoBrickFront)" stroke="#0f172a" strokeWidth="0.85" />
+                            {/* Viền ô thoáng phòng máy */}
+                            <polygon points={ptsStr([p1, p2, p3, p4])} fill="none" stroke="#0f172a" strokeWidth="1" />
+                          </g>
+                        );
+                      })()
+                    )}
+
+                    {/* H. Cột trước trái FL, dầm mặt trước & Cột trước phải FR */}
+                    {renderCornerColumn(flT[0], flT[1], flB[1], 'FL', `${bay.id}-col-fl`)}
+                    {renderBeam(flT, frT, `${bay.id}-top-front`, '#ffffff', false)}
+                    {!bay.isMachineRoom && renderBeam(flL, frL, `${bay.id}-lintel-front`, '#ffffff', false)}
+                    {idx === 0 && renderBeam(flB, frB, `${bay.id}-bot-front`, '#ffffff', false)}
+                    {renderCornerColumn(frT[0], frT[1], frB[1], 'FR', `${bay.id}-col-fr`)}
+
+                    {/* I. Sàn tầng nhô ra tại đáy khoang */}
+                    {renderLandingSlab(bay.yBot, bay.floorLabel, `${bay.id}-slab`)}
+
+                    {/* J. Chú thích bên trái: 2300mm (Thang kính) hoặc cao độ kiến trúc (Thang xây) + Hướng cửa tại Tầng 1 */}
+                    {!bay.isMachineRoom && isGlass && showDetailedLabels && (
+                      (() => {
+                        const outD = -54;
+                        const dxOut = outD;
+                        const dyOut = outD * depthRatio;
+                        const pB: [number, number] = [flB[0] + dxOut, flB[1] + dyOut];
+                        const pL: [number, number] = [flL[0] + dxOut, flL[1] + dyOut];
+                        const lx = pB[0] - 6;
+                        const ly = (pB[1] + pL[1]) / 2;
+                        return (
+                          <g>
+                            <line x1={flL[0]} y1={flL[1]} x2={pL[0] - 4} y2={pL[1]} stroke="#64748b" strokeWidth="0.65" />
+                            <line x1={flB[0]} y1={flB[1]} x2={pB[0] - 4} y2={pB[1]} stroke="#64748b" strokeWidth="0.65" />
+                            <line x1={pL[0]} y1={pL[1]} x2={pB[0]} y2={pB[1]} stroke="#334155" strokeWidth="0.8" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
+                            <text
+                              x={lx}
+                              y={ly}
+                              textAnchor="middle"
+                              fontSize="8"
+                              fontWeight="600"
+                              fill="#334155"
+                              transform={`rotate(-90 ${lx} ${ly})`}
+                            >
+                              2300
+                            </text>
+                          </g>
+                        );
+                      })()
+                    )}
+
+                    {/* Mũi tên Hướng cửa tại Tầng 1 (chung cả thang kính & thang xây) */}
+                    {idx === 0 && (
+                      <g>
+                        <line
+                          x1={flB[0] - 32}
+                          y1={flB[1] - 16}
+                          x2={flB[0] + 10}
+                          y2={flB[1] - 32}
+                          stroke="#0f172a"
+                          strokeWidth="0.95"
+                          markerEnd="url(#arrowEnd)"
+                        />
+                        <text
+                          x={flB[0] - 18}
+                          y={flB[1] - 30}
+                          textAnchor="middle"
+                          fontSize="7.6"
+                          fontWeight="700"
+                          fill="#0f172a"
+                          transform={`rotate(-21 ${flB[0] - 18} ${flB[1] - 30})`}
+                        >
+                          Hướng cửa
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Chú thích cao độ kiến trúc bên trái cho Thang xây (gọn sạch, không rườm rà) */}
+                    {!isGlass && (
+                      bay.isMachineRoom
+                        ? renderDatumCallout(flB[0] - 38, flB[1] + 14, 'Mái tầng trên cùng', 'datum-mai')
+                        : specs.stops <= 6 || idx === 0 || idx === bays.length - 2
+                          ? renderDatumCallout(flB[0] - 38, flB[1] + 14, `Sàn tầng ${idx + 1}`, `datum-s${idx + 1}`)
+                          : idx === 1
+                            ? renderDatumCallout(flB[0] - 38, flB[1] + 14, `Sàn tầng 2..${specs.stops - 1}`, 'datum-s-mid')
+                            : null
+                    )}
+
+                    {/* K. Kích thước bên phải: Cột 1 (H_i/2 hoặc machineRoomMm) & Cột 2 (H_i) */}
+                    {(() => {
+                      const brTopPt = ptBR(bay.yTop);
+                      const brBotPt = ptBR(bay.yBot);
+                      const brMidPt = ptBR(yMid);
+                      const d1Top = brDimPt(bay.yTop, extDx1);
+                      const d1Bot = brDimPt(bay.yBot, extDx1);
+                      const d1Mid = brDimPt(yMid, extDx1);
+                      const d2Top = brDimPt(bay.yTop, extDx2);
+                      const d2Bot = brDimPt(bay.yBot, extDx2);
+
+                      const floorIdxLabel = idx + 1;
+                      const hCol2Label = `H${floorIdxLabel}=${bay.heightMm}`;
+
+                      return (
+                        <g>
+                          <line x1={brTopPt[0]} y1={brTopPt[1]} x2={d2Top[0] + 5} y2={d2Top[1]} stroke="#94a3b8" strokeWidth="0.65" />
+                          {idx === 0 && (
+                            <line x1={brBotPt[0]} y1={brBotPt[1]} x2={d2Bot[0] + 5} y2={d2Bot[1]} stroke="#94a3b8" strokeWidth="0.65" />
+                          )}
+                          {isGlass && !bay.isMachineRoom && (
+                            <line x1={brMidPt[0]} y1={brMidPt[1]} x2={d1Mid[0] + 4} y2={d1Mid[1]} stroke="#94a3b8" strokeWidth="0.65" />
+                          )}
+
+                          {bay.isMachineRoom ? (
+                            <>
+                              <line x1={d1Top[0]} y1={d1Top[1]} x2={d1Bot[0]} y2={d1Bot[1]} stroke="#1e293b" strokeWidth="0.85" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
+                              <text
+                                x={d1Top[0] + 10}
+                                y={(d1Top[1] + d1Bot[1]) / 2}
+                                textAnchor="middle"
+                                fontSize="8.5"
+                                fontWeight="700"
+                                fill="#285c9a"
+                                transform={`rotate(-90 ${d1Top[0] + 10} ${(d1Top[1] + d1Bot[1]) / 2})`}
+                              >
+                                {bay.heightMm}
+                              </text>
+                            </>
+                          ) : (
+                            <>
+                              {isGlass && (
+                                <>
+                                  <line x1={d1Top[0]} y1={d1Top[1]} x2={d1Mid[0]} y2={d1Mid[1]} stroke="#475569" strokeWidth="0.8" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
+                                  <line x1={d1Mid[0]} y1={d1Mid[1]} x2={d1Bot[0]} y2={d1Bot[1]} stroke="#475569" strokeWidth="0.8" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
+                                  {showDetailedLabels && (
+                                    <>
+                                      <text
+                                        x={d1Top[0] + 9}
+                                        y={(d1Top[1] + d1Mid[1]) / 2}
+                                        textAnchor="middle"
+                                        fontSize="7.4"
+                                        fontWeight="600"
+                                        fill="#475569"
+                                        transform={`rotate(-90 ${d1Top[0] + 9} ${(d1Top[1] + d1Mid[1]) / 2})`}
+                                      >
+                                        H{floorIdxLabel}/2
+                                      </text>
+                                      <text
+                                        x={d1Mid[0] + 9}
+                                        y={(d1Mid[1] + d1Bot[1]) / 2}
+                                        textAnchor="middle"
+                                        fontSize="7.4"
+                                        fontWeight="600"
+                                        fill="#475569"
+                                        transform={`rotate(-90 ${d1Mid[0] + 9} ${(d1Mid[1] + d1Bot[1]) / 2})`}
+                                      >
+                                        H{floorIdxLabel}/2
+                                      </text>
+                                    </>
+                                  )}
+                                </>
+                              )}
+                              <line x1={d2Top[0]} y1={d2Top[1]} x2={d2Bot[0]} y2={d2Bot[1]} stroke="#0f172a" strokeWidth="0.9" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
+                              <text
+                                x={d2Top[0] + 10}
+                                y={(d2Top[1] + d2Bot[1]) / 2}
+                                textAnchor="middle"
+                                fontSize="8.3"
+                                fontWeight="700"
+                                fill="#0f172a"
+                                transform={`rotate(-90 ${d2Top[0] + 10} ${(d2Top[1] + d2Bot[1]) / 2})`}
+                              >
+                                {hCol2Label}
+                              </text>
+                            </>
+                          )}
+                        </g>
+                      );
+                    })()}
+                  </g>
+                );
+              })}
+
+              {/* 3. NÓC PHÒNG MÁY (Tầng tum) + Móc treo palan (cho thang xây) */}
               {(() => {
-                const topFloorH = ohBottomY - bedY;
-                const lintelRatio = Math.min(0.74, 2300 / lastFloorMm);
-                const lintelY = ohBottomY - topFloorH * lintelRatio;
-                const leaderY = lintelY + 14;
-                const colY = (ohBottomY + lintelY) / 2 + 12;
+                const flRoof = ptFL(topRoofY);
+                const frRoof = ptFR(topRoofY);
+                const brRoof = ptBR(topRoofY);
+                const blRoof = ptBL(topRoofY);
+                const hookX = (flRoof[0] + brRoof[0]) / 2;
+                const hookY = (flRoof[1] + brRoof[1]) / 2;
                 return (
                   <g>
-                    <polyline
-                      points={`${secX + secWidth / 2},${lintelY} ${secX + secWidth / 2},${leaderY} ${secX + secWidth + 112},${leaderY}`}
-                      fill="none"
-                      stroke="#334155"
-                      strokeWidth="0.85"
+                    <polygon
+                      points={ptsStr([flRoof, frRoof, brRoof, blRoof])}
+                      fill="#ffffff"
+                      stroke="#0f172a"
+                      strokeWidth="1.15"
                     />
-                    <text x={secX + secWidth + 28} y={leaderY - 4}>THÉP C120*40</text>
-                    <text x={secX + secWidth + 28} y={leaderY + 10.5}>GIẰNG GIỮA TẦNG</text>
-                    <line
-                      x1={secX + 3.5}
-                      y1={colY}
-                      x2={secX + secWidth + 24}
-                      y2={colY}
-                      stroke="#334155"
-                      strokeWidth="0.85"
-                    />
-                    <text x={secX + secWidth + 28} y={colY + 3}>THÉP V120 CHẤN</text>
+                    {!isGlass && (
+                      <>
+                        {renderDatumCallout(flRoof[0], flRoof[1], 'Tầng tum', 'datum-tum')}
+                        {/* Móc treo palan trên nóc phòng máy */}
+                        <circle cx={hookX} cy={hookY} r="2.2" fill="#ffffff" stroke="#0f172a" strokeWidth="0.9" />
+                        <polyline
+                          points={`${hookX},${hookY - 2} ${hookX},${hookY - 22} ${hookX + 46},${hookY - 22}`}
+                          fill="none"
+                          stroke="#334155"
+                          strokeWidth="0.85"
+                        />
+                        <text x={hookX + 50} y={hookY - 19} fontSize="8.3" fontWeight="700" fill="#0f172a">
+                          Móc treo palan
+                        </text>
+                        {/* Nhãn Phòng máy gọn bên cạnh cửa sổ tum */}
+                        <text x={flX - 10} y={(topRoofY + tumFloorY) / 2 + 3} textAnchor="end" fontSize="8.2" fontWeight="600" fill="#334155">
+                          Phòng máy
+                        </text>
+                      </>
+                    )}
                   </g>
                 );
               })()}
 
-              {/* 3. THÉP C120*40 / GIẰNG GIỮA TẦNG & THÉP V120 CHẤN cho từng tầng */}
-              {floorRects.map((f) => {
-                const lintelRatio = Math.min(0.74, 2300 / f.heightMm);
-                const lintelY = f.yBottom - f.hPx * lintelRatio;
-                const leaderY = lintelY + 14;
-                const colY = (f.yBottom + lintelY) / 2 + 12;
+              {/* 4. KÍCH THƯỚC TỔNG OH = {specs.ohHeight} Ở CỘT NGOÀI CÙNG BÊN PHẢI */}
+              {(() => {
+                const brOhTop = ptBR(topRoofY);
+                const brOhBot = ptBR(topStopFloorY);
+                const d3Top = brDimPt(topRoofY, extDx3);
+                const d3Bot = brDimPt(topStopFloorY, extDx3);
+                const tx = d3Top[0] + 11;
+                const ty = (d3Top[1] + d3Bot[1]) / 2;
                 return (
-                  <g key={`callout-${f.index}`}>
-                    {/* THÉP C120*40 + GIẰNG GIỮA TẦNG */}
-                    <polyline
-                      points={`${secX + secWidth / 2},${lintelY} ${secX + secWidth / 2},${leaderY} ${secX + secWidth + 112},${leaderY}`}
-                      fill="none"
-                      stroke="#334155"
-                      strokeWidth="0.85"
-                    />
-                    <text x={secX + secWidth + 28} y={leaderY - 4}>THÉP C120*40</text>
-                    <text x={secX + secWidth + 28} y={leaderY + 10.5}>GIẰNG GIỮA TẦNG</text>
-
-                    {/* THÉP V120 CHẤN kéo ngang từ cột trái */}
-                    <line
-                      x1={secX + 3.5}
-                      y1={colY}
-                      x2={secX + secWidth + 24}
-                      y2={colY}
-                      stroke="#334155"
-                      strokeWidth="0.85"
-                    />
-                    <text x={secX + secWidth + 28} y={colY + 3}>THÉP V120 CHẤN</text>
+                  <g>
+                    <line x1={brOhTop[0]} y1={brOhTop[1]} x2={d3Top[0] + 5} y2={d3Top[1]} stroke="#64748b" strokeWidth="0.7" />
+                    <line x1={brOhBot[0]} y1={brOhBot[1]} x2={d3Bot[0] + 5} y2={d3Bot[1]} stroke="#64748b" strokeWidth="0.7" />
+                    <line x1={d3Top[0]} y1={d3Top[1]} x2={d3Bot[0]} y2={d3Bot[1]} stroke="#285c9a" strokeWidth="1" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
+                    <text
+                      x={tx}
+                      y={ty}
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="700"
+                      fill="#285c9a"
+                      transform={`rotate(-90 ${tx} ${ty})`}
+                    >
+                      OH = {specs.ohHeight}
+                    </text>
                   </g>
                 );
-              })}
+              })()}
             </g>
-          </>
-        ) : (
-          <>
-            {/* Giếng thang xây bê tông */}
-            <rect x={secX} y={secTopY} width={secWidth} height={availableSecH} fill="#ffffff" stroke="#0f172a" strokeWidth="1.8" />
-
-            {/* Hố PIT */}
-            <rect x={secX} y={secBottomY - pitH} width={secWidth} height={pitH} fill="#f1f5f9" stroke="#0f172a" strokeWidth="1.2" />
-            <text x={secX + secWidth / 2} y={secBottomY - pitH / 2 + 4} textAnchor="middle" fontSize="10" fontWeight="700" fill="#334155">
-              PIT
-            </text>
-
-            {/* Vùng OH / Đặt máy */}
-            <rect x={secX} y={ohTopY} width={secWidth} height={ohBottomY - ohTopY} fill="#f8fafc" stroke="#0f172a" strokeWidth="1.2" />
-            <text x={secX + secWidth / 2} y={(ohTopY + ohBottomY) / 2 - 3} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0f172a">
-              VỊ TRÍ ĐẶT MÁY
-            </text>
-            <text x={secX + secWidth / 2} y={(ohTopY + ohBottomY) / 2 + 11} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#285c9a">
-              (OH)
-            </text>
-
-            {/* Các tầng: cách nhau bằng nét đứt */}
-            {floorRects.map((f, idx) => {
-              const doorBoxH = Math.min(f.hPx * 0.62, 54);
-              const doorBoxW = 46;
-              const isGround = idx === 0;
-              return (
-                <g key={f.index}>
-                  <line
-                    x1={secX - 24}
-                    y1={f.yBottom}
-                    x2={secX + secWidth + 16}
-                    y2={f.yBottom}
-                    stroke="#0f172a"
-                    strokeWidth={isGround ? '1.6' : '1.1'}
-                    strokeDasharray={isGround ? undefined : '8 4 2 4'}
-                  />
-                  <text x={secX - 30} y={f.yBottom + 4} textAnchor="end" fontSize="10" fontWeight="700" fill="#0f172a">
-                    {f.label}
-                  </text>
-                  <rect
-                    x={secX + (secWidth - doorBoxW) / 2}
-                    y={f.yBottom - doorBoxH}
-                    width={doorBoxW}
-                    height={doorBoxH}
-                    fill="#ffffff"
-                    stroke="#334155"
-                    strokeWidth="1"
-                  />
-                  <line x1={secX + secWidth + 24} y1={f.yTop} x2={secX + secWidth + 24} y2={f.yBottom} stroke="#1e293b" strokeWidth="0.9" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
-                  <text x={secX + secWidth + 36} y={(f.yTop + f.yBottom) / 2 + 4} fontSize="10" fontWeight="700" fill="#0f172a">
-                    {f.heightMm}
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* Tầng cuối (Stop trên cùng) - nét đứt */}
-            <line
-              x1={secX - 24}
-              y1={ohBottomY}
-              x2={secX + secWidth + 16}
-              y2={ohBottomY}
-              stroke="#0f172a"
-              strokeWidth="1.1"
-              strokeDasharray="8 4 2 4"
-            />
-            <text x={secX - 30} y={ohBottomY + 4} textAnchor="end" fontSize="10" fontWeight="700" fill="#0f172a">
-              Tầng {specs.stops}
-            </text>
-            <rect
-              x={secX + (secWidth - 46) / 2}
-              y={ohBottomY - Math.min(ohH * 0.52, 50)}
-              width="46"
-              height={Math.min(ohH * 0.52, 50)}
-              fill="#ffffff"
-              stroke="#334155"
-              strokeWidth="1"
-            />
-
-            {/* Kích thước OH & PIT */}
-            <line x1={secX + secWidth + 24} y1={ohTopY} x2={secX + secWidth + 24} y2={ohBottomY} stroke="#1e293b" strokeWidth="0.9" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
-            <text x={secX + secWidth + 36} y={(ohTopY + ohBottomY) / 2 + 4} fontSize="10" fontWeight="700" fill="#285c9a">
-              OH {specs.ohHeight}
-            </text>
-
-            <line x1={secX + secWidth + 24} y1={secBottomY - pitH} x2={secX + secWidth + 24} y2={secBottomY} stroke="#1e293b" strokeWidth="0.9" markerStart="url(#arrowStart)" markerEnd="url(#arrowEnd)" />
-            <text x={secX + secWidth + 36} y={secBottomY - pitH / 2 + 4} fontSize="10" fontWeight="700" fill="#285c9a">
-              PIT {specs.pitDepth}
-            </text>
-          </>
-        )}
+          );
+        })()}
 
         {/* ================= WATERMARK ================= */}
         <text
