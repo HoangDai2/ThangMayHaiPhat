@@ -31,6 +31,73 @@ export default function AdminDashboard() {
   const [counts, setCounts] = useState({ projects: 0, products: 0, articles: 0, reviews: 0 });
   const [recentProjects, setRecentProjects] = useState<DbProject[]>([]);
   const [loading, setLoading] = useState(true);
+  const [backupModalOpen, setBackupModalOpen] = useState(false);
+  const [backupSecret, setBackupSecret] = useState('');
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [backupError, setBackupError] = useState('');
+  const [, setSecretTapCount] = useState(0);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setBackupError('');
+        setBackupModalOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleSecretTap = () => {
+    setSecretTapCount((prev) => {
+      const next = prev + 1;
+      if (next >= 5) {
+        setBackupError('');
+        setBackupModalOpen(true);
+        return 0;
+      }
+      return next;
+    });
+  };
+
+  const handleDownloadBackup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!backupSecret.trim() || backupLoading) return;
+    setBackupLoading(true);
+    setBackupError('');
+    try {
+      const res = await api.post(
+        '/admin/database-backup',
+        { secret: backupSecret.trim() },
+        { responseType: 'blob' }
+      );
+      const disposition = res.headers?.['content-disposition'] || '';
+      const match = disposition.match(/filename="?([^"]+)"?/);
+      const filename = match ? match[1] : `backup_db_${new Date().toISOString().slice(0, 10)}.sql.gz`;
+
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+
+      setBackupModalOpen(false);
+      setBackupSecret('');
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setBackupError(
+        status === 403
+          ? 'Mã bí mật không đúng hoặc chưa được cấu hình trên server.'
+          : 'Không thể tải database. Vui lòng thử lại.'
+      );
+    } finally {
+      setBackupLoading(false);
+    }
+  };
 
   const canManageProjects = hasPermission('manage-projects');
   const canManageProducts = hasPermission('manage-products');
@@ -108,7 +175,9 @@ export default function AdminDashboard() {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-blue-200 text-xs font-mono font-semibold">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>HẢI PHÁT ELEVATOR CMS // CONTROL CENTER</span>
+              <span onClick={handleSecretTap} className="select-none cursor-default">
+                HẢI PHÁT ELEVATOR CMS // CONTROL CENTER
+              </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
               Bảng Điều Khiển Tổng Quan
@@ -407,6 +476,50 @@ export default function AdminDashboard() {
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {backupModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+          <form
+            onSubmit={handleDownloadBackup}
+            className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4"
+          >
+            <h3 className="text-base font-bold text-slate-900">Tải Database Backup</h3>
+            <p className="text-xs text-slate-500">
+              Nhập mã bí mật (DB_BACKUP_SECRET) để xuất và tải toàn bộ cơ sở dữ liệu MySQL.
+            </p>
+            <input
+              type="password"
+              value={backupSecret}
+              onChange={(e) => setBackupSecret(e.target.value)}
+              placeholder="Nhập mã bí mật..."
+              autoFocus
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#285c9a]"
+            />
+            {backupError && <p className="text-xs text-red-600 font-medium">{backupError}</p>}
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setBackupModalOpen(false);
+                  setBackupSecret('');
+                  setBackupError('');
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={backupLoading || !backupSecret.trim()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[#0d1f35] text-white hover:bg-[#1a365d] disabled:opacity-50"
+              >
+                {backupLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{backupLoading ? 'Đang xuất...' : 'Tải về (.sql.gz)'}</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

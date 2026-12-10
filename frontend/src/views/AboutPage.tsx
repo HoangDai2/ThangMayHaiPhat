@@ -493,10 +493,10 @@ export default function AboutPage() {
                   <Cpu size={24} />
                 </div>
                 <h4 className="text-lg font-bold text-[#0d1f35] mb-2">
-                  Mua Bán Vật Tư & Phụ Tùng Máy
+                  Thiết Bị & Phụ Tùng Chính Hãng
                 </h4>
                 <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-                  Cung cấp, phân phối máy kéo, tủ điều khiển vi xử lý, cáp tải chuyên dụng và linh phụ kiện chính hãng nhập khẩu từ các thương hiệu hàng đầu thế giới: Mitsubishi, Fuji, Montanari, Kone,...
+                  Cung cấp giải pháp vật tư thang máy đồng bộ: máy kéo, tủ điều khiển vi xử lý, cáp tải chuyên dụng từ Mitsubishi, Fuji, Montanari, Kone cùng nhiều hãng lớn.
                 </p>
               </div>
               <div className="mt-4 pt-3 border-t border-slate-200 font-mono text-[11px] text-[#285c9a] font-semibold">

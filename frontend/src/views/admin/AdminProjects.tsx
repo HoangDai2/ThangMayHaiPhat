@@ -244,10 +244,11 @@ export default function AdminProjects() {
   };
 
   const filtered = projects.filter((p) => {
+    const query = searchTerm.toLowerCase();
     const matchSearch =
-      p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (p.specs && p.specs.toLowerCase().includes(searchTerm.toLowerCase()));
+      (p.title ?? '').toLowerCase().includes(query) ||
+      (p.location ?? '').toLowerCase().includes(query) ||
+      (p.specs ?? '').toLowerCase().includes(query);
     const matchCat = selectedCategory === 'all' || p.category === selectedCategory;
     return matchSearch && matchCat;
   });
@@ -620,8 +621,8 @@ export default function AdminProjects() {
       )}
 
       {/* Filters */}
-      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-6 flex flex-col md:flex-row gap-4">
-        <div className="flex-1 relative">
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-6 flex flex-col gap-4">
+        <div className="w-full relative">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
           <input
             type="text"

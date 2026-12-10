@@ -14,6 +14,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\UploadController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\FaqController;
+use App\Http\Controllers\DatabaseBackupController;
 
 // Authentication routes
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
@@ -23,6 +24,7 @@ Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middle
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', [AuthController::class, 'user']);
+    Route::post('/admin/database-backup', [DatabaseBackupController::class, 'download'])->middleware('throttle:5,1');
     
     // Upload image (support both /admin and /haiphat paths)
     Route::post('/upload', [UploadController::class, 'store'])->middleware('permission:manage-images');
